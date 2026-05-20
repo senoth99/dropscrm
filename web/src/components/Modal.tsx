@@ -1,17 +1,20 @@
 'use client'
 
 import { useEffect } from 'react'
+import { colors } from '@/lib/theme'
 
 export default function Modal({
   open,
   onClose,
   title,
   children,
+  maxWidth = '480px',
 }: {
   open: boolean
   onClose: () => void
   title: string
   children: React.ReactNode
+  maxWidth?: string
 }) {
   useEffect(() => {
     if (!open) return
@@ -20,16 +23,32 @@ export default function Modal({
     return () => window.removeEventListener('keydown', fn)
   }, [open, onClose])
 
+  useEffect(() => {
+    if (!open) return
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => { document.body.style.overflow = prev }
+  }, [open])
+
   if (!open) return null
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#050505]/90 p-4" onClick={onClose} role="presentation">
-      <div className="card w-full max-w-md p-6" onClick={e => e.stopPropagation()}>
-        <div className="mb-5 flex items-center justify-between">
-          <h3 className="label-caps">{title}</h3>
-          <button type="button" onClick={onClose} className="cursor-pointer border-0 bg-transparent text-xl text-[#C8C8C8]">×</button>
+    <div
+      className="fixed inset-0 z-[100] flex items-center justify-center p-4"
+      style={{ background: colors.bg }}
+      onClick={onClose}
+      role="presentation"
+    >
+      <div
+        className="card fade-in modal-panel"
+        style={{ maxWidth }}
+        onClick={e => e.stopPropagation()}
+      >
+        <div className="modal-panel__header">
+          <h3 className="modal-panel__title text-white">{title}</h3>
+          <button type="button" onClick={onClose} className="modal-close-btn" aria-label="Закрыть">×</button>
         </div>
-        {children}
+        <div className="modal-panel__body">{children}</div>
       </div>
     </div>
   )

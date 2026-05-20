@@ -1,14 +1,13 @@
 export const STAGES = [
   { key: 'ideation', label: 'СОЗДАНИЕ', short: 'СОЗДАНИЕ' },
   { key: 'development', label: 'ПРОРАБОТКА', short: 'ПРОРАБОТКА' },
-  { key: 'finalization', label: 'ФИНАЛ И ДРОП', short: 'ФИНАЛ' },
+  { key: 'finalization', label: 'ФИНАЛИЗАЦИЯ И ДРОП', short: 'ФИНАЛИЗАЦИЯ' },
 ] as const
 
-export const DROP_STAGES = [
-  { key: 'ideation', label: 'УСТАНОВКА ИДЕЙНОСТИ ДРОПА', short: 'ИДЕЙНОСТЬ' },
-  { key: 'development', label: 'ПРОРАБОТКА', short: 'ПРОРАБОТКА' },
-  { key: 'approval', label: 'СОГЛАСОВАНИЕ', short: 'СОГЛАСОВАНИЕ' },
-  { key: 'finalization', label: 'ФИНАЛ', short: 'ФИНАЛ' },
+/** Подэтапы фазы «Создание» на карточке дропа */
+export const IDEATION_SUBSTAGES = [
+  { key: 'concept', label: 'Идейность' },
+  { key: 'approval', label: 'Согласование' },
 ] as const
 
 export type StageKey = (typeof STAGES)[number]['key']
@@ -109,7 +108,7 @@ export const TASKS: Record<string, { item: string[]; drop: string[] }> = {
 export const STATUS_CONFIG: Record<string, { label: string; color: string }> = {
   ideation: { label: 'Идейность', color: '#14C97A' },
   development: { label: 'Проработка', color: '#0E9A56' },
-  finalization: { label: 'Финал', color: '#0E7A45' },
+  finalization: { label: 'Финализация', color: '#0E7A45' },
   dropped: { label: 'ДРОП', color: '#C8C8C8' },
 }
 

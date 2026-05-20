@@ -202,3 +202,15 @@ export async function updateDropInfoAction(dropId: string, name: string, type: s
   revalidatePath('/')
   revalidatePath('/archive')
 }
+
+export async function updateItemNameAction(itemId: string, dropId: string, name: string) {
+  await prisma.item.update({ where: { id: itemId }, data: { name: name.trim() } })
+  revalidatePath(`/drops/${dropId}/items/${itemId}`)
+  revalidatePath(`/drops/${dropId}`)
+}
+
+export async function toggleItemSampleAction(itemId: string, dropId: string, samplePrinted: boolean) {
+  await prisma.item.update({ where: { id: itemId }, data: { samplePrinted } })
+  revalidatePath(`/drops/${dropId}/items/${itemId}`)
+  revalidatePath(`/drops/${dropId}`)
+}

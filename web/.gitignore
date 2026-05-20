@@ -31,6 +31,9 @@ yarn-error.log*
 # env files
 .env*.local
 
+# uploads
+/public/uploads/
+
 # prisma
 /prisma/dev.db
 /prisma/dev.db-journal

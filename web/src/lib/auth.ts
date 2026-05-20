@@ -22,6 +22,11 @@ export async function clearAuthCookie() {
   store.delete(COOKIE)
 }
 
+/** Сравнение с trim: в .env часто оказывается CRLF → "1234\r" и вход "1234" не совпадал. */
 export function checkPassword(password: string) {
-  return password === (process.env.APP_PASSWORD || '1234')
+  const expected =
+    typeof process.env.APP_PASSWORD === 'string' && process.env.APP_PASSWORD.trim() !== ''
+      ? process.env.APP_PASSWORD.trim()
+      : '1234'
+  return password.trim() === expected
 }

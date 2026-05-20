@@ -20,12 +20,14 @@ model Drop {
 }
 
 model Item {
-  id        String   @id @default(uuid())
-  dropId    String   @map("drop_id")
-  name      String
-  stage     String   @default("ideation")
-  createdAt DateTime @default(now()) @map("created_at")
-  drop      Drop     @relation(fields: [dropId], references: [id], onDelete: Cascade)
+  id            String   @id @default(uuid())
+  dropId        String   @map("drop_id")
+  name          String
+  stage         String   @default("ideation")
+  photo         String?
+  samplePrinted Boolean  @default(false) @map("sample_printed")
+  createdAt     DateTime @default(now()) @map("created_at")
+  drop          Drop     @relation(fields: [dropId], references: [id], onDelete: Cascade)
 
   @@index([dropId])
   @@map("items")

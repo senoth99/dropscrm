@@ -6,8 +6,22 @@ import { useRouter } from 'next/navigation'
 import AppShell from './AppShell'
 import Badge from './Badge'
 import Modal from './Modal'
-import { STAGES, DROP_STAGES, STATUS_CONFIG, DROP_TYPES, MOMENTS, MOMENTS_DROP } from '@/lib/constants'
-import { getDropStageBarState, getItemStageBarState } from '@/lib/stageUtils'
+import { ItemPhotoThumb } from './ItemMeta'
+import DropIdeationMoments from './DropIdeationMoments'
+import {
+  STAGES,
+  IDEATION_SUBSTAGES,
+  STATUS_CONFIG,
+  DROP_TYPES,
+} from '@/lib/constants'
+import {
+  getDropStageBarState,
+  getItemStageBarState,
+  getIdeationSubstageIndex,
+  formatCountdown,
+  formatDropDate,
+} from '@/lib/stageUtils'
+import { STAGE_ACTIVE_COLOR, STAGE_DONE_COLOR, STAGE_UPCOMING_COLOR, btnOutlineLockedClass } from '@/lib/theme'
 import {
   createItemAction,
   deleteDropAction,
@@ -17,68 +31,108 @@ import {
   toggleTaskAction,
   advanceDropStageAction,
   updateDropInfoAction,
-  upsertMomentAction,
 } from '@/app/actions'
 
 type Drop = { id: string; name: string; type: string; dropDate: Date | null; status: string }
-type Item = { id: string; name: string; stage: string }
+type Item = { id: string; name: string; stage: string; dropId: string; photo: string | null; samplePrinted: boolean }
 type Task = { id: string; title: string; completed: boolean }
 type Moment = { key: string; value: string }
 
 const NEXT_DROP_STATUS: Record<string, string> = { ideation: 'development', development: 'finalization' }
-const NEXT_DROP_LABEL: Record<string, string> = { ideation: 'ПРОРАБОТКА', development: 'ФИНАЛ' }
-const STAGE_DONE_COLOR = '#0E9A56'
-const STAGE_ACTIVE_COLOR = '#14C97A'
-const STAGE_UPCOMING_COLOR = '#3A5248'
+const NEXT_DROP_LABEL: Record<string, string> = { ideation: '→ ПРОРАБОТКА', development: '→ ФИНАЛ' }
 
-function DropMomentField({
-  dropId,
-  stage,
-  moment,
-  value,
-  onValueChange,
-  path,
+function TaskCheckbox({
+  task,
+  onToggle,
 }: {
-  dropId: string
-  stage: string
-  moment: { key: string; label: string }
-  value: string
-  onValueChange: (value: string) => void
-  path: string
+  task: Task
+  onToggle: () => void
 }) {
-  const [status, setStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      onClick={onToggle}
+      onKeyDown={e => e.key === 'Enter' && onToggle()}
+      className={`task-row ${task.completed ? 'task-row--done' : 'task-row--open'}`}
+    >
+      <span
+        className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center border-2 ${
+          task.completed ? 'border-[#14C97A] bg-[#14C97A]' : 'border-[#535454] bg-transparent'
+        }`}
+      >
+        {task.completed && <span className="text-[10px] font-bold text-[#050505]">✓</span>}
+      </span>
+      <span
+        className={`text-[13px] leading-snug ${task.completed ? 'text-[#C8C8C8] line-through' : 'text-white'}`}
+      >
+        {task.title}
+      </span>
+    </div>
+  )
+}
 
-  async function save(val: string) {
-    setStatus('saving')
-    try {
-      await upsertMomentAction(dropId, stage, moment.key, val, path, 'drop')
-      setStatus('saved')
-      setTimeout(() => setStatus('idle'), 2000)
-    } catch {
-      setStatus('error')
-    }
-  }
+function ItemCard({
+  item,
+  tasks,
+  onDelete,
+}: {
+  item: Item
+  tasks: Task[]
+  onDelete: () => void
+}) {
+  const done = tasks.filter(t => t.completed).length
+  const total = tasks.length
+  const pct = total > 0 ? Math.round((done / total) * 100) : 0
+  const stageInfo = STAGES.find(s => s.key === item.stage)
 
   return (
-    <div>
-      <div className="mb-2 flex justify-between gap-3">
-        <div>
-          <p className="label-caps mb-1">Вопрос</p>
-          <p className="text-sm text-white">{moment.label}</p>
+    <Link
+      href={`/drops/${item.dropId}/items/${item.id}`}
+      className="card flex cursor-pointer flex-wrap items-start gap-4 p-4"
+    >
+      <ItemPhotoThumb item={item} size={48} />
+      <div className="min-w-0 flex-1">
+        <div className="mb-1.5 flex flex-wrap items-center gap-2">
+          <span className="text-[15px] font-medium text-white">{item.name}</span>
+          <span className="border border-[#14C97A] bg-[#1A1F1C] px-1.5 py-px text-[10px] uppercase tracking-widest text-[#14C97A]">
+            {stageInfo?.short}
+          </span>
+          {item.samplePrinted && (
+            <span className="border border-[#14C97A] px-1.5 py-px text-[10px] uppercase tracking-widest text-[#14C97A]">
+              СЕМПЛ
+            </span>
+          )}
         </div>
-        {status === 'saving' && <span className="label-caps">сохраняю...</span>}
-        {status === 'saved' && <span className="label-caps text-[#14C97A]">✓</span>}
-        {status === 'error' && <span className="label-caps text-[#14C97A]">ошибка</span>}
+        <div className="flex gap-1">
+          {STAGES.map((s, i) => {
+            const { done: stDone, active } = getItemStageBarState(item.stage, i)
+            return (
+              <div
+                key={s.key}
+                className="h-0.5 flex-1"
+                style={{
+                  backgroundColor: active ? STAGE_ACTIVE_COLOR : stDone ? STAGE_DONE_COLOR : STAGE_UPCOMING_COLOR,
+                }}
+              />
+            )
+          })}
+        </div>
+        {total > 0 && (
+          <p className="label-caps mt-1.5 text-[10px]">
+            Задачи: {done}/{total} ({pct}%)
+          </p>
+        )}
       </div>
-      <label className="label-caps mb-1 block">Ответ</label>
-      <textarea
-        className="input-field min-h-[80px]"
-        value={value}
-        onChange={e => onValueChange(e.target.value)}
-        onBlur={() => save(value)}
-        rows={2}
-      />
-    </div>
+      <button
+        type="button"
+        className="icon-btn-hit ml-auto shrink-0 border-0 bg-transparent text-xl leading-none text-white"
+        aria-label="Удалить позицию"
+        onClick={e => { e.preventDefault(); onDelete() }}
+      >
+        ×
+      </button>
+    </Link>
   )
 }
 
@@ -87,13 +141,15 @@ export default function DropView({
   items,
   itemTasks,
   collectionTasks,
-  dropMoments,
+  dropIdeationTasks,
+  ideationMoments,
 }: {
   drop: Drop
   items: Item[]
-  itemTasks: Record<string, { completed: boolean }[]>
+  itemTasks: Record<string, Task[]>
   collectionTasks: Task[]
-  dropMoments: Moment[]
+  dropIdeationTasks: Task[]
+  ideationMoments: Moment[]
 }) {
   const router = useRouter()
   const path = `/drops/${drop.id}`
@@ -101,9 +157,6 @@ export default function DropView({
   const [addModal, setAddModal] = useState(false)
   const [dateModal, setDateModal] = useState(false)
   const [editModal, setEditModal] = useState(false)
-  const [momentsModal, setMomentsModal] = useState(false)
-  const [momentStep, setMomentStep] = useState(0)
-  const [momentDrafts, setMomentDrafts] = useState<Record<string, string>>({})
   const [deleteItemId, setDeleteItemId] = useState<string | null>(null)
   const [itemName, setItemName] = useState('')
   const [dateVal, setDateVal] = useState('')
@@ -112,44 +165,20 @@ export default function DropView({
 
   const status = STATUS_CONFIG[drop.status] ?? STATUS_CONFIG.ideation
   const nextDropStatus = NEXT_DROP_STATUS[drop.status]
-  const nextDropLabel = NEXT_DROP_LABEL[drop.status]
-  const momentStage = drop.status === 'dropped' ? 'finalization' : drop.status
-  const stageMoments =
-    momentStage === 'ideation' ? MOMENTS_DROP.ideation : (MOMENTS[momentStage] ?? [])
-  const answeredMoments = stageMoments
-    .map(moment => ({ moment, saved: dropMoments.find(f => f.key === moment.key) }))
-    .filter(({ saved }) => saved?.value?.trim())
-  const stageTaskGroups = [
-    collectionTasks,
-    ...items.map(item => itemTasks[item.id] ?? []),
-  ]
+  const countdown = formatCountdown(drop.dropDate)
+  const ideationSubIdx = getIdeationSubstageIndex(drop.status, items, itemTasks, dropIdeationTasks)
+
+  const stageTaskGroups = [collectionTasks, ...items.map(item => itemTasks[item.id] ?? [])]
   const flatStageTasks = stageTaskGroups.flat()
   const canAdvanceDrop = flatStageTasks.length === 0 || flatStageTasks.every(t => t.completed)
+  const canMarkDropped =
+    drop.status !== 'finalization' || (flatStageTasks.length > 0 && flatStageTasks.every(t => t.completed))
 
   function toLocalInput(d: Date | null) {
     if (!d) return ''
     const x = new Date(d)
     const pad = (n: number) => String(n).padStart(2, '0')
     return `${x.getFullYear()}-${pad(x.getMonth() + 1)}-${pad(x.getDate())}T${pad(x.getHours())}:${pad(x.getMinutes())}`
-  }
-
-  function openMomentsModal() {
-    const drafts = Object.fromEntries(
-      stageMoments.map(moment => [
-        moment.key,
-        dropMoments.find(saved => saved.key === moment.key)?.value ?? '',
-      ]),
-    )
-    const firstEmpty = stageMoments.findIndex(moment => !drafts[moment.key]?.trim())
-
-    setMomentDrafts(drafts)
-    setMomentStep(firstEmpty === -1 ? 0 : firstEmpty)
-    setMomentsModal(true)
-  }
-
-  function closeMomentsModal() {
-    setMomentsModal(false)
-    router.refresh()
   }
 
   return (
@@ -167,32 +196,36 @@ export default function DropView({
           <button type="button" className="btn-ghost" onClick={() => { setDateVal(toLocalInput(drop.dropDate)); setDateModal(true) }}>
             {drop.dropDate ? 'ИЗМЕНИТЬ ДАТУ' : '+ ДАТА ДРОПА'}
           </button>
-          {nextDropStatus && (
+          {(drop.status === 'ideation' || drop.status === 'development') && nextDropStatus && (
             <button
               type="button"
-              className="btn-ghost"
+              className={`btn-outline ${btnOutlineLockedClass(!canAdvanceDrop)}`}
               disabled={pending || !canAdvanceDrop}
-              title={canAdvanceDrop ? 'Перейти к следующему этапу' : 'Сначала закрой все задачи текущего этапа'}
+              title={canAdvanceDrop ? 'Перейти к следующему этапу' : 'Сначала закрой все задачи этапа у коллекции и позиций'}
               onClick={() => startTransition(async () => {
                 const r = await advanceDropStageAction(drop.id)
                 if (r?.error) alert(r.error)
                 else router.refresh()
               })}
             >
-              {pending ? '...' : `→ ${nextDropLabel}`}
+              {pending ? 'ПЕРЕХОД...' : NEXT_DROP_LABEL[drop.status]}
             </button>
           )}
-          {drop.status === 'finalization' && (
+          {drop.status !== 'dropped' && (
             <button
               type="button"
-              className="btn-green"
-              disabled={pending || !canAdvanceDrop}
-              title={canAdvanceDrop ? 'Отметить дроп как выпущенный' : 'Сначала закрой все задачи финального этапа'}
-              onClick={async () => {
+              className={`btn-outline ${drop.status === 'finalization' ? btnOutlineLockedClass(!canMarkDropped) : ''}`}
+              disabled={pending || (drop.status === 'finalization' && !canMarkDropped)}
+              title={
+                drop.status === 'finalization' && !canMarkDropped
+                  ? 'Сначала закрой все задачи финального этапа'
+                  : 'Отметить дроп как выпущенный'
+              }
+              onClick={() => startTransition(async () => {
                 const r = await updateDropStatusAction(drop.id, 'dropped')
                 if (r?.error) alert(r.error)
                 else router.refresh()
-              }}
+              })}
             >
               ✓ ЗАДРОПАЛИ
             </button>
@@ -200,114 +233,102 @@ export default function DropView({
         </>
       }
     >
-      <div className="card mb-6 p-6">
-        <p className="label-caps mb-2">{DROP_TYPES[drop.type]}</p>
-        <Badge label={status.label} color={status.color} />
-        {drop.dropDate && (
-          <p className="mt-2 text-sm text-[#C8C8C8]">{new Date(drop.dropDate).toLocaleString('ru-RU')}</p>
-        )}
-        <div className="mt-4 flex gap-2">
-          {DROP_STAGES.map((s, i) => {
+      <div className="card mb-5 p-6">
+        <p className="label-caps mb-1">{DROP_TYPES[drop.type]}</p>
+        <div className="mt-2 flex flex-wrap items-center gap-2.5">
+          {drop.status === 'ideation' && ideationSubIdx !== null ? (
+            IDEATION_SUBSTAGES.map((sub, idx) => (
+              <Badge
+                key={sub.key}
+                label={sub.label}
+                color={ideationSubIdx === idx ? STAGE_ACTIVE_COLOR : STAGE_UPCOMING_COLOR}
+                small
+              />
+            ))
+          ) : (
+            <Badge label={status.label} color={status.color} small />
+          )}
+          {drop.dropDate && (
+            <span className="text-[13px] text-[#C8C8C8]">{formatDropDate(drop.dropDate)}</span>
+          )}
+          {countdown && (
+            <span className="text-xs font-semibold" style={{ color: countdown.color }}>
+              ◷ {countdown.label}
+            </span>
+          )}
+        </div>
+        <div className="mt-5 flex gap-2">
+          {STAGES.map((s, i) => {
             const { done, active } = getDropStageBarState(drop.status, i)
             return (
-              <div key={s.key} className={s.key === 'approval' ? 'flex-[0.55]' : 'flex-1'}>
+              <div key={s.key} className="min-w-0 flex-1">
                 <div
-                  className="mb-1 h-1"
+                  className="mb-1.5 h-1"
                   style={{
                     backgroundColor: active ? STAGE_ACTIVE_COLOR : done ? STAGE_DONE_COLOR : STAGE_UPCOMING_COLOR,
                   }}
                 />
-                <p className={`label-caps text-[8px] ${active ? 'text-[#14C97A]' : ''}`}>{s.short}</p>
+                <p
+                  className={`stage-rail-label ${active ? 'text-[#14C97A]' : 'text-white'}`}
+                >
+                  {s.short}
+                </p>
               </div>
             )
           })}
         </div>
       </div>
 
-      {stageMoments.length > 0 && (
-        <div className="card mb-6 p-5">
-          <div className="mb-4 flex items-center justify-between gap-3">
-            <p className="label-caps">ИДЕЙНОСТЬ ДРОПА</p>
-            <button type="button" className="btn-ghost" onClick={openMomentsModal}>
-              {answeredMoments.length ? 'РЕДАКТИРОВАТЬ' : 'ЗАПОЛНИТЬ'}
-            </button>
-          </div>
-          {answeredMoments.length > 0 && (
-            <div className="flex flex-col gap-4">
-              {answeredMoments.map(({ moment, saved }) => (
-                <div key={moment.key}>
-                  <p className="label-caps mb-1">{moment.label}</p>
-                  <p className="whitespace-pre-wrap text-sm leading-relaxed text-white">{saved?.value}</p>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
-      <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
+      <div className="drop-page-layout">
         <div>
           <div className="mb-3 flex items-center justify-between">
             <h2 className="label-caps">Позиции ({items.length})</h2>
             <button type="button" className="btn-ghost" onClick={() => setAddModal(true)}>+ ПОЗИЦИЯ</button>
           </div>
           {items.length === 0 ? (
-            <p className="border border-dashed border-[#3A5248] p-10 text-center text-[#C8C8C8]">Добавь позиции</p>
+            <div className="border border-dashed border-[#3D5248] p-10 text-center text-[13px] text-[#C8C8C8]">
+              Добавь позиции в дроп
+            </div>
           ) : (
             <div className="flex flex-col gap-2">
-              {items.map(item => {
-                const tasks = itemTasks[item.id] ?? []
-                const done = tasks.filter(t => t.completed).length
-                return (
-                  <Link key={item.id} href={`${path}/items/${item.id}`} className="card flex cursor-pointer items-center gap-4 p-4">
-                    <div className="min-w-0 flex-1">
-                      <p className="font-medium text-white">{item.name}</p>
-                      <div className="mt-2 flex gap-1">
-                        {STAGES.map((s, i) => {
-                          const { done: d, active } = getItemStageBarState(item.stage, i)
-                          return (
-                            <div
-                              key={s.key}
-                              className="h-0.5 flex-1"
-                              style={{
-                                backgroundColor: active ? STAGE_ACTIVE_COLOR : d ? STAGE_DONE_COLOR : STAGE_UPCOMING_COLOR,
-                              }}
-                            />
-                          )
-                        })}
-                      </div>
-                      {tasks.length > 0 && <p className="label-caps mt-1">Задачи {done}/{tasks.length}</p>}
-                    </div>
-                    <button
-                      type="button"
-                      className="cursor-pointer border-0 bg-transparent text-[#C8C8C8]"
-                      onClick={e => { e.preventDefault(); setDeleteItemId(item.id) }}
-                    >×</button>
-                  </Link>
-                )
-              })}
+              {items.map(item => (
+                <ItemCard
+                  key={item.id}
+                  item={item}
+                  tasks={itemTasks[item.id] ?? []}
+                  onDelete={() => setDeleteItemId(item.id)}
+                />
+              ))}
             </div>
           )}
         </div>
+
         <div>
+          {drop.status === 'ideation' && (
+            <DropIdeationMoments dropId={drop.id} path={path} initialMoments={ideationMoments} />
+          )}
           <h2 className="label-caps mb-3">Задачи дропа</h2>
           {collectionTasks.length === 0 ? (
             <p className="text-sm text-[#C8C8C8]">—</p>
           ) : (
-            <div className="card flex flex-col gap-1 p-4">
-              {collectionTasks.map(task => (
-                <button
-                  key={task.id}
-                  type="button"
-                  onClick={() => toggleTaskAction(task.id, !task.completed, path)}
-                  className={`flex cursor-pointer items-start gap-2 p-2 text-left text-sm text-white ${task.completed ? 'line-through text-[#535454]' : ''}`}
-                >
-                  <span className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center border-2 ${task.completed ? 'border-[#14C97A] bg-[#14C97A]' : 'border-[#3A5248]'}`}>
-                    {task.completed && <span className="text-[10px] text-[#030303]">✓</span>}
-                  </span>
-                  {task.title}
-                </button>
-              ))}
+            <div className="card p-5">
+              <div className="mb-4 flex items-center justify-between">
+                <h3 className="label-caps">
+                  {STAGES.find(s => s.key === (drop.status === 'dropped' ? 'finalization' : drop.status))?.short} — коллекция
+                </h3>
+                <span className="label-caps text-[#14C97A]">
+                  {collectionTasks.filter(t => t.completed).length}/{collectionTasks.length}
+                </span>
+              </div>
+              <div className="flex flex-col gap-1">
+                {collectionTasks.map(task => (
+                  <TaskCheckbox
+                    key={task.id}
+                    task={task}
+                    onToggle={() => startTransition(() => toggleTaskAction(task.id, !task.completed, path))}
+                  />
+                ))}
+              </div>
             </div>
           )}
         </div>
@@ -322,10 +343,20 @@ export default function DropView({
             setItemName('')
             router.refresh()
           }}
-          className="flex flex-col gap-4"
+          className="flex flex-col gap-3.5"
         >
-          <input className="input-field" value={itemName} onChange={e => setItemName(e.target.value)} autoFocus />
-          <button type="submit" className="btn-green" disabled={!itemName.trim()}>ДОБАВИТЬ</button>
+          <div>
+            <label className="label-caps mb-1.5 block">Название позиции</label>
+            <input
+              placeholder="Например: OVERSIZED HOODIE BLACK"
+              value={itemName}
+              onChange={e => setItemName(e.target.value)}
+              autoFocus
+            />
+          </div>
+          <button type="submit" className="btn-outline w-full" disabled={!itemName.trim()}>
+            ДОБАВИТЬ
+          </button>
         </form>
       </Modal>
 
@@ -337,14 +368,29 @@ export default function DropView({
             setDateModal(false)
             router.refresh()
           }}
-          className="flex flex-col gap-4"
+          className="flex flex-col gap-3.5"
         >
-          <input type="datetime-local" className="input-field" value={dateVal} onChange={e => setDateVal(e.target.value)} />
-          <button type="submit" className="btn-green">СОХРАНИТЬ</button>
+          <input type="datetime-local" value={dateVal} onChange={e => setDateVal(e.target.value)} />
+          <div className="flex gap-2">
+            <button type="submit" className="btn-outline flex-1">СОХРАНИТЬ</button>
+            {drop.dropDate && (
+              <button
+                type="button"
+                className="btn-ghost flex-1"
+                onClick={async () => {
+                  await updateDropDateAction(drop.id, null)
+                  setDateModal(false)
+                  router.refresh()
+                }}
+              >
+                УБРАТЬ
+              </button>
+            )}
+          </div>
         </form>
       </Modal>
 
-      <Modal open={editModal} onClose={() => setEditModal(false)} title="РЕДАКТИРОВАТЬ ДРО">
+      <Modal open={editModal} onClose={() => setEditModal(false)} title="РЕДАКТИРОВАТЬ ДРОП">
         <form
           onSubmit={async e => {
             e.preventDefault()
@@ -352,23 +398,23 @@ export default function DropView({
             setEditModal(false)
             router.refresh()
           }}
-          className="flex flex-col gap-4"
+          className="flex flex-col gap-3.5"
         >
           <div>
-            <label className="label-caps mb-2 block">Название</label>
-            <input className="input-field" value={editName} onChange={e => setEditName(e.target.value)} autoFocus />
+            <label className="label-caps mb-1.5 block">Название</label>
+            <input value={editName} onChange={e => setEditName(e.target.value)} autoFocus />
           </div>
           <div>
-            <label className="label-caps mb-2 block">Тип</label>
-            <select className="input-field" value={editType} onChange={e => setEditType(e.target.value)}>
+            <label className="label-caps mb-1.5 block">Тип</label>
+            <select value={editType} onChange={e => setEditType(e.target.value)}>
               <option value="collection">Коллекция / Капсула</option>
               <option value="single">Единичный дроп</option>
             </select>
           </div>
-          <button type="submit" className="btn-green" disabled={!editName.trim()}>СОХРАНИТЬ</button>
+          <button type="submit" className="btn-outline w-full" disabled={!editName.trim()}>СОХРАНИТЬ</button>
           <button
             type="button"
-            className="btn-ghost"
+            className="btn-ghost w-full"
             onClick={async () => {
               if (!confirm('Удалить дроп? Это действие нельзя отменить.')) return
               await deleteDropAction(drop.id)
@@ -379,65 +425,12 @@ export default function DropView({
         </form>
       </Modal>
 
-      <Modal open={momentsModal} onClose={closeMomentsModal} title="ИДЕЙНОСТЬ ДРОПА">
-        {stageMoments[momentStep] && (
-          <div className="flex flex-col gap-4">
-            <div className="flex items-center justify-between gap-3">
-              <p className="label-caps">Шаг {momentStep + 1} / {stageMoments.length}</p>
-              <div className="flex flex-1 gap-1">
-                {stageMoments.map((moment, i) => (
-                  <span
-                    key={moment.key}
-                    className="h-0.5 flex-1"
-                    style={{ backgroundColor: i === momentStep ? STAGE_ACTIVE_COLOR : momentDrafts[moment.key]?.trim() ? STAGE_DONE_COLOR : STAGE_UPCOMING_COLOR }}
-                  />
-                ))}
-              </div>
-            </div>
-
-            <DropMomentField
-              key={stageMoments[momentStep].key}
-              dropId={drop.id}
-              stage={momentStage}
-              moment={stageMoments[momentStep]}
-              value={momentDrafts[stageMoments[momentStep].key] ?? ''}
-              onValueChange={value => setMomentDrafts(prev => ({ ...prev, [stageMoments[momentStep].key]: value }))}
-              path={path}
-            />
-
-            <div className="flex gap-3">
-              <button
-                type="button"
-                className="btn-ghost flex-1 disabled:cursor-not-allowed"
-                disabled={momentStep === 0}
-                onClick={() => setMomentStep(step => Math.max(0, step - 1))}
-              >
-                НАЗАД
-              </button>
-              {momentStep < stageMoments.length - 1 ? (
-                <button
-                  type="button"
-                  className="btn-green flex-1"
-                  onClick={() => setMomentStep(step => Math.min(stageMoments.length - 1, step + 1))}
-                >
-                  ДАЛЕЕ
-                </button>
-              ) : (
-                <button type="button" className="btn-green flex-1" onClick={closeMomentsModal}>
-                  ГОТОВО
-                </button>
-              )}
-            </div>
-          </div>
-        )}
-      </Modal>
-
       <Modal open={deleteItemId !== null} onClose={() => setDeleteItemId(null)} title="УДАЛИТЬ ПОЗИЦИЮ?">
         <p className="mb-4 text-sm text-[#C8C8C8]">Это действие нельзя отменить.</p>
         <div className="flex gap-3">
           <button
             type="button"
-            className="btn-green flex-1"
+            className="btn-outline flex-1"
             onClick={async () => {
               if (deleteItemId) await deleteItemAction(drop.id, deleteItemId)
               setDeleteItemId(null)

@@ -1,18 +1,15 @@
 'use client'
 
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import AppShell from './AppShell'
 import Badge from './Badge'
 import Modal from './Modal'
-import { DROP_STAGES, STATUS_CONFIG, DROP_TYPES } from '@/lib/constants'
-import { getDropStageBarState } from '@/lib/stageUtils'
-import { createDropAction } from '@/app/actions'
-
-const STAGE_DONE_COLOR = '#0E9A56'
-const STAGE_ACTIVE_COLOR = '#14C97A'
-const STAGE_UPCOMING_COLOR = '#3A5248'
+import { STAGES, STATUS_CONFIG, DROP_TYPES } from '@/lib/constants'
+import { getDropStageBarState, formatCountdown } from '@/lib/stageUtils'
+import { STAGE_ACTIVE_COLOR, STAGE_DONE_COLOR, STAGE_UPCOMING_COLOR, colors } from '@/lib/theme'
+import { createDropAction, deleteDropAction } from '@/app/actions'
 
 type Drop = {
   id: string
@@ -21,6 +18,149 @@ type Drop = {
   dropDate: Date | null
   status: string
   createdAt: Date
+}
+
+function KpiCard({ label, value }: { label: string; value: number | string }) {
+  return (
+    <div className="kpi-card">
+      <p className="label-caps">{label}</p>
+      <p className="mt-2 text-[28px] font-semibold text-white">{value ?? '—'}</p>
+    </div>
+  )
+}
+
+function DropsChart({ drops }: { drops: Drop[] }) {
+  const bars = useMemo(() => {
+    const byStage = [0, 0, 0]
+    drops.forEach(d => {
+      const idx = { ideation: 0, development: 1, finalization: 2, dropped: 2 }[d.status] ?? 0
+      byStage[idx] += 1
+    })
+    const max = Math.max(...byStage, 1)
+    return STAGES.map((s, i) => ({
+      label: s.short,
+      pct: Math.round((byStage[i] / max) * 100),
+      count: byStage[i],
+    }))
+  }, [drops])
+
+  return (
+    <div className="card mt-6 p-4">
+      <p className="label-caps mb-3">Дропы по этапам</p>
+      <div className="flex h-[100px] items-end gap-3">
+        {bars.map(b => (
+          <div key={b.label} className="flex-1 text-center">
+            <div
+              className="mb-2 min-h-[8px]"
+              style={{
+                height: `${Math.max(b.pct, 8)}%`,
+                background: b.count ? colors.accent : colors.border,
+              }}
+            />
+            <span className="stage-rail-label label-caps">{b.label}</span>
+            <p className="text-xs font-semibold text-white">{b.count}</p>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function DropCard({
+  drop,
+  itemCount,
+  tasksDone,
+  tasksTotal,
+  onDelete,
+}: {
+  drop: Drop
+  itemCount: number
+  tasksDone: number
+  tasksTotal: number
+  onDelete: () => void
+}) {
+  const status = STATUS_CONFIG[drop.status] ?? STATUS_CONFIG.ideation
+  const countdown = formatCountdown(drop.dropDate)
+  const progress = tasksTotal > 0 ? Math.round((tasksDone / tasksTotal) * 100) : 0
+
+  return (
+    <Link href={`/drops/${drop.id}`} className="card block cursor-pointer p-5">
+      <div className="mb-3 flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="label-caps mb-1">{DROP_TYPES[drop.type]}</p>
+          <h3 className="truncate text-[15px] font-semibold text-white">{drop.name}</h3>
+        </div>
+        <div className="flex items-center gap-2">
+          <Badge label={status.label} color={status.color} small />
+          <button
+            type="button"
+            className="icon-btn-hit border-0 bg-transparent text-xl leading-none text-white"
+            aria-label="Удалить дроп"
+            onClick={e => { e.preventDefault(); onDelete() }}
+          >
+            ×
+          </button>
+        </div>
+      </div>
+      <div className="mb-3.5 flex flex-wrap gap-4">
+        <div>
+          <p className="label-caps">Позиций</p>
+          <p className="text-sm font-medium text-white">{itemCount}</p>
+        </div>
+        <div>
+          <p className="label-caps">Задач</p>
+          <p className="text-sm font-medium text-white">{tasksDone}/{tasksTotal}</p>
+        </div>
+        {drop.dropDate && (
+          <div>
+            <p className="label-caps">Дата дропа</p>
+            <p className="text-sm font-medium text-white">
+              {new Date(drop.dropDate).toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' })}
+            </p>
+          </div>
+        )}
+        {countdown && (
+          <span
+            className="self-end px-2 py-0.5 text-[11px] font-semibold"
+            style={{ border: `1px solid ${countdown.color}40`, color: countdown.color }}
+          >
+            {countdown.label}
+          </span>
+        )}
+      </div>
+      <div className="mb-2.5 flex gap-1.5">
+        {STAGES.map((s, i) => {
+          const { done, active } = getDropStageBarState(drop.status, i)
+          return (
+            <div key={s.key} className="min-w-0 flex-1">
+              <div
+                className="h-[3px]"
+                style={{
+                  backgroundColor: active ? STAGE_ACTIVE_COLOR : done ? STAGE_DONE_COLOR : STAGE_UPCOMING_COLOR,
+                }}
+              />
+              <p
+                className={`stage-rail-label label-caps mt-1 ${active ? 'text-[#14C97A]' : 'text-white'}`}
+              >
+                {s.short}
+              </p>
+            </div>
+          )
+        })}
+      </div>
+      {tasksTotal > 0 && (
+        <div>
+          <div className="mb-1 flex justify-between">
+            <span className="label-caps">Прогресс</span>
+            <span className="label-caps text-[#14C97A]">{progress}%</span>
+          </div>
+          <div className="h-0.5 bg-[#3D5248]">
+            <div className="h-full bg-[#0E7A45]" style={{ width: `${progress}%` }} />
+          </div>
+        </div>
+      )}
+    </Link>
+  )
 }
 
 export default function DashboardView({
@@ -34,10 +174,10 @@ export default function DashboardView({
 }) {
   const router = useRouter()
   const [modal, setModal] = useState(false)
-  const [name, setName] = useState('')
-  const [type, setType] = useState('collection')
+  const [form, setForm] = useState({ name: '', type: 'collection', dropDate: '' })
   const [creating, setCreating] = useState(false)
-  const visibleDrops = drops.filter(drop => archived ? drop.status === 'dropped' : drop.status !== 'dropped')
+
+  const visibleDrops = drops.filter(d => (archived ? d.status === 'dropped' : d.status !== 'dropped'))
 
   const totals = visibleDrops.reduce(
     (acc, d) => {
@@ -47,25 +187,26 @@ export default function DashboardView({
         acc.done += s.tasksDone
         acc.total += s.tasksTotal
       }
+      if (d.status !== 'dropped') acc.active++
       return acc
     },
-    { drops: visibleDrops.length, items: 0, done: 0, total: 0, pending: 0 },
+    { drops: visibleDrops.length, active: 0, items: 0, done: 0, total: 0, pending: 0 },
   )
   totals.pending = totals.total - totals.done
-
-  async function handleCreate(e: React.FormEvent) {
-    e.preventDefault()
-    if (!name.trim()) return
-    setCreating(true)
-    const drop = await createDropAction(name.trim(), type, null)
-    router.refresh()
-    router.push(`/drops/${drop.id}`)
-  }
 
   const sorted = [...visibleDrops].sort((a, b) => {
     const order: Record<string, number> = { ideation: 0, development: 1, finalization: 2, dropped: 3 }
     return (order[a.status] ?? 4) - (order[b.status] ?? 4)
   })
+
+  async function handleCreate(e: React.FormEvent) {
+    e.preventDefault()
+    if (!form.name.trim()) return
+    setCreating(true)
+    const drop = await createDropAction(form.name.trim(), form.type, form.dropDate || null)
+    setCreating(false)
+    router.push(`/drops/${drop.id}`)
+  }
 
   return (
     <AppShell
@@ -75,90 +216,81 @@ export default function DashboardView({
         { label: 'АРХИВ', href: '/archive', active: archived },
       ]}
       actions={!archived && (
-        <button type="button" className="btn-green" onClick={() => setModal(true)}>+ НОВЫЙ ДРОП</button>
+        <button type="button" className="btn-outline" onClick={() => setModal(true)}>+ НОВЫЙ ДРОП</button>
       )}
     >
       {!archived && (
         <>
           <p className="label-caps mb-4">Ключевые показатели</p>
-          <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {[
-              ['Всего дропов', totals.drops],
-              ['Позиций', totals.items],
-              ['Задач выполнено', totals.done],
-              ['Задач осталось', totals.pending],
-            ].map(([label, val]) => (
-              <div key={label as string} className="card p-4">
-                <p className="label-caps">{label}</p>
-                <p className="mt-2 text-3xl font-semibold text-white">{val}</p>
-              </div>
-            ))}
+          <div className="dashboard-kpi-grid">
+            <KpiCard label="Всего дропов" value={totals.drops} />
+            <KpiCard label="Активных" value={totals.active} />
+            <KpiCard label="Позиций" value={totals.items} />
+            <KpiCard label="Задач выполнено" value={totals.done} />
+            <KpiCard label="Задач осталось" value={totals.pending} />
           </div>
+          <DropsChart drops={drops.filter(d => d.status !== 'dropped')} />
         </>
       )}
 
-      <p className="label-caps mb-4 mt-8">{archived ? 'Архив' : 'Все дропы'}</p>
+      <p className={`label-caps ${archived ? 'mb-4' : 'mb-4 mt-8'}`}>{archived ? 'Архив' : 'Все дропы'}</p>
       {sorted.length === 0 ? (
-        <p className="text-center text-[#C8C8C8]">{archived ? 'Архив пуст.' : 'Нет активных дропов. Создай первый.'}</p>
+        <p className="py-10 text-center text-[#C8C8C8]">
+          {archived ? 'Архив пуст.' : 'Нет активных дропов. Создай первый.'}
+        </p>
       ) : (
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        <div className="dashboard-drops-grid">
           {sorted.map(drop => {
             const s = stats[drop.id] ?? { itemCount: 0, tasksDone: 0, tasksTotal: 0 }
-            const status = STATUS_CONFIG[drop.status] ?? STATUS_CONFIG.ideation
-            const progress = s.tasksTotal > 0 ? Math.round((s.tasksDone / s.tasksTotal) * 100) : 0
             return (
-              <Link key={drop.id} href={`/drops/${drop.id}`} className="card block cursor-pointer p-5">
-                <div className="mb-3 flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="label-caps mb-1">{DROP_TYPES[drop.type]}</p>
-                    <h3 className="truncate font-semibold text-white">{drop.name}</h3>
-                  </div>
-                  <Badge label={status.label} color={status.color} small />
-                </div>
-                <p className="label-caps text-xs">Позиций: {s.itemCount} · Задач: {s.tasksDone}/{s.tasksTotal}</p>
-                <div className="mt-3 flex gap-1">
-                  {DROP_STAGES.map((st, i) => {
-                    const { done, active } = getDropStageBarState(drop.status, i)
-                    return (
-                      <div key={st.key} className={st.key === 'approval' ? 'flex-[0.55]' : 'flex-1'}>
-                        <div
-                          className="h-0.5"
-                          style={{
-                            backgroundColor: active ? STAGE_ACTIVE_COLOR : done ? STAGE_DONE_COLOR : STAGE_UPCOMING_COLOR,
-                          }}
-                        />
-                      </div>
-                    )
-                  })}
-                </div>
-                {s.tasksTotal > 0 && (
-                  <p className="label-caps mt-2 text-[#14C97A]">{progress}%</p>
-                )}
-              </Link>
+              <DropCard
+                key={drop.id}
+                drop={drop}
+                itemCount={s.itemCount}
+                tasksDone={s.tasksDone}
+                tasksTotal={s.tasksTotal}
+                onDelete={async () => {
+                  if (!confirm('Удалить дроп?')) return
+                  await deleteDropAction(drop.id)
+                  router.refresh()
+                }}
+              />
             )
           })}
         </div>
       )}
 
       <Modal open={modal} onClose={() => setModal(false)} title="НОВЫЙ ДРОП">
-        <form onSubmit={handleCreate} className="flex flex-col gap-4">
+        <form onSubmit={handleCreate} className="flex flex-col gap-3.5">
           <div>
-            <label className="label-caps mb-2 block">Название</label>
-            <input className="input-field" value={name} onChange={e => setName(e.target.value)} autoFocus />
+            <label className="label-caps mb-1.5 block">Название дропа</label>
+            <input
+              value={form.name}
+              onChange={e => setForm(p => ({ ...p, name: e.target.value }))}
+              autoFocus
+              placeholder="SHADOW CAPSULE SS25"
+            />
           </div>
           <div>
-            <label className="label-caps mb-2 block">Тип</label>
-            <select className="input-field" value={type} onChange={e => setType(e.target.value)}>
+            <label className="label-caps mb-1.5 block">Тип</label>
+            <select value={form.type} onChange={e => setForm(p => ({ ...p, type: e.target.value }))}>
               <option value="collection">Коллекция / Капсула</option>
               <option value="single">Единичный дроп</option>
             </select>
           </div>
-          <button type="submit" disabled={creating || !name.trim()} className="btn-green disabled:cursor-not-allowed">
+          <div>
+            <label className="label-caps mb-1.5 block">Дата дропа (необязательно)</label>
+            <input
+              type="datetime-local"
+              value={form.dropDate}
+              onChange={e => setForm(p => ({ ...p, dropDate: e.target.value }))}
+            />
+          </div>
+          <button type="submit" className="btn-outline w-full" disabled={creating || !form.name.trim()}>
             {creating ? 'СОЗДАНИЕ...' : 'СОЗДАТЬ'}
           </button>
         </form>
       </Modal>
-
     </AppShell>
   )
 }

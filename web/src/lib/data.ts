@@ -34,12 +34,13 @@ export async function getDropPageData(dropId: string) {
   const drop = await prisma.drop.findUnique({ where: { id: dropId } })
   if (!drop) return null
   const items = await prisma.item.findMany({ where: { dropId }, orderBy: { createdAt: 'asc' } })
-  const itemTasks: Record<string, { completed: boolean }[]> = {}
+  const itemTasks: Record<string, { id: string; title: string; completed: boolean }[]> = {}
   const taskStage = drop.status === 'dropped' ? 'finalization' : drop.status
   for (const item of items) {
     itemTasks[item.id] = await prisma.task.findMany({
       where: { scope: 'item', scopeId: item.id, stage: taskStage },
-      select: { completed: true },
+      select: { id: true, title: true, completed: true },
+      orderBy: { createdAt: 'asc' },
     })
   }
   const collectionTasks = await prisma.task.findMany({
@@ -49,7 +50,18 @@ export async function getDropPageData(dropId: string) {
   const dropMoments = await prisma.moment.findMany({
     where: { scope: 'drop', scopeId: dropId, stage: taskStage },
   })
-  return { drop, items, itemTasks, collectionTasks, taskStage, dropMoments }
+  const ideationMoments = await prisma.moment.findMany({
+    where: { scope: 'drop', scopeId: dropId, stage: 'ideation' },
+  })
+  const dropIdeationTasks =
+    drop.status === 'ideation'
+      ? await prisma.task.findMany({
+          where: { scope: 'drop', scopeId: dropId, stage: 'ideation' },
+          select: { id: true, title: true, completed: true },
+          orderBy: { createdAt: 'asc' },
+        })
+      : []
+  return { drop, items, itemTasks, collectionTasks, taskStage, dropMoments, dropIdeationTasks, ideationMoments }
 }
 
 export async function getItemPageData(dropId: string, itemId: string) {

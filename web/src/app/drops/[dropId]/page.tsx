@@ -12,7 +12,8 @@ export default async function DropPage({ params }: { params: Promise<{ dropId: s
       items={data.items}
       itemTasks={data.itemTasks}
       collectionTasks={data.collectionTasks}
-      dropMoments={data.dropMoments}
+      dropIdeationTasks={data.dropIdeationTasks}
+      ideationMoments={data.ideationMoments}
     />
   )
 }

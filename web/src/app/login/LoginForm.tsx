@@ -5,14 +5,15 @@ import { useRouter } from 'next/navigation'
 
 export default function LoginForm() {
   const [password, setPassword] = useState('')
-  const [error, setError] = useState('')
+  const [error, setError] = useState(false)
+  const [shake, setShake] = useState(false)
   const [loading, setLoading] = useState(false)
   const router = useRouter()
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     setLoading(true)
-    setError('')
+    setError(false)
     const res = await fetch('/api/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -20,8 +21,10 @@ export default function LoginForm() {
     })
     setLoading(false)
     if (!res.ok) {
-      setError('Неверный пароль')
+      setError(true)
+      setShake(true)
       setPassword('')
+      setTimeout(() => setShake(false), 500)
       return
     }
     router.push('/')
@@ -30,16 +33,18 @@ export default function LoginForm() {
 
   return (
     <form onSubmit={handleSubmit}>
-      <input
-        type="password"
-        value={password}
-        onChange={e => { setPassword(e.target.value); setError('') }}
-        placeholder="Пароль"
-        autoFocus
-        className={`input-field text-center text-lg tracking-widest ${error ? 'border-[#14C97A]' : ''}`}
-      />
-      {error && <p className="mt-2 text-center text-xs text-[#14C97A]">{error}</p>}
-      <button type="submit" disabled={loading} className="btn-green mt-4 w-full disabled:cursor-not-allowed">
+      <div style={{ animation: shake ? 'shakeX 0.4s ease' : 'none' }}>
+        <input
+          type="password"
+          placeholder="Пароль"
+          value={password}
+          onChange={e => { setPassword(e.target.value); setError(false) }}
+          autoFocus
+          className={`login-password-input w-full ${error ? 'border-[#F87171]' : ''}`}
+        />
+        {error && <p className="mt-2 text-center text-xs text-[#14C97A]">Неверный пароль</p>}
+      </div>
+      <button type="submit" disabled={loading} className="btn-outline mt-4 w-full">
         {loading ? '...' : 'ВОЙТИ'}
       </button>
     </form>
