@@ -1,0 +1,84 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg: #050505;
+  --card: #1A1F1C;
+  --border: #3D5248;
+  --accent: #0E7A45;
+  --accent-dark: #0B6B3E;
+  --accent-bright: #14C97A;
+  --text: #FFFFFF;
+  --muted: #C8C8C8;
+  --muted-dim: #9AA8A3;
+}
+
+* {
+  border-radius: 0 !important;
+}
+
+@layer base {
+  html {
+    color: var(--text);
+  }
+
+  body {
+    background-color: var(--bg);
+    background-image: none;
+    color: var(--text);
+    min-height: 100vh;
+    font-family: 'Inter', system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  p,
+  li,
+  label,
+  button,
+  a,
+  input,
+  textarea,
+  select {
+    color: inherit;
+  }
+}
+
+@layer components {
+  .card {
+    @apply border border-[#3D5248] bg-[#1A1F1C];
+  }
+  .label-caps {
+    @apply text-[10px] uppercase tracking-widest text-[#9DB5A8];
+  }
+  .btn-green {
+    @apply cursor-pointer border border-[#14C97A] bg-[#0E7A45] px-4 py-2 text-[11px] font-semibold uppercase tracking-wider text-white disabled:opacity-100;
+  }
+  .btn-green:disabled {
+    @apply border-[#3D5248] bg-[#1A1F1C] text-[#6B7A74];
+  }
+  .btn-primary {
+    @apply cursor-pointer border border-[#14C97A] bg-[#0E7A45] px-4 py-2 text-[11px] font-semibold uppercase tracking-wider text-white disabled:cursor-not-allowed disabled:opacity-100;
+  }
+  .btn-primary:disabled {
+    @apply border-[#2A3D35] bg-[#050505] text-[#6B7A74] grayscale-[0.25];
+  }
+  .btn-ghost {
+    @apply cursor-pointer border border-[#3D5248] bg-[#1A1F1C] px-3 py-1.5 text-[11px] font-medium uppercase tracking-wider text-[#E8E8E8] disabled:opacity-100;
+  }
+  .btn-ghost:disabled {
+    @apply border-[#2A3D35] bg-[#050505] text-[#6B7A74];
+  }
+  .input-field {
+    @apply w-full border border-[#3D5248] bg-[#1A1F1C] px-3 py-2 text-sm text-white outline-none focus:border-[#14C97A];
+  }
+  .input-field::placeholder {
+    color: #9AA8A3;
+  }
+}
