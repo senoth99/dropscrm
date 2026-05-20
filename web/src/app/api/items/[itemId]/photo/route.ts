@@ -1,11 +1,25 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { mkdir, unlink, writeFile } from 'fs/promises'
+import { mkdir, readFile, unlink, writeFile } from 'fs/promises'
 import path from 'path'
 import { prisma } from '@/lib/db'
 import { revalidatePath } from 'next/cache'
 
-const UPLOAD_ROOT = path.join(process.cwd(), 'public', 'uploads', 'items')
+/** Вне public/: при standalone next start не отдаёт файлы, залитые после build. */
+const UPLOAD_ROOT = path.join(process.cwd(), 'data', 'uploads', 'items')
 const ALLOWED = new Set(['jpg', 'jpeg', 'png', 'webp', 'gif'])
+
+const MIME: Record<string, string> = {
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp',
+  gif: 'image/gif',
+}
+
+function mimeFor(filename: string) {
+  const ext = filename.split('.').pop()?.toLowerCase() || 'jpeg'
+  return MIME[ext] ?? 'application/octet-stream'
+}
 
 async function removePhotoFile(itemId: string, filename: string | null) {
   if (!filename) return
@@ -13,6 +27,28 @@ async function removePhotoFile(itemId: string, filename: string | null) {
     await unlink(path.join(UPLOAD_ROOT, itemId, filename))
   } catch {
     /* ignore */
+  }
+}
+
+export async function GET(
+  _request: NextRequest,
+  { params }: { params: Promise<{ itemId: string }> },
+) {
+  const { itemId } = await params
+  const item = await prisma.item.findUnique({ where: { id: itemId } })
+  if (!item?.photo) return new NextResponse(null, { status: 404 })
+
+  const filePath = path.join(UPLOAD_ROOT, itemId, item.photo)
+  try {
+    const buf = await readFile(filePath)
+    return new NextResponse(buf, {
+      headers: {
+        'Content-Type': mimeFor(item.photo),
+        'Cache-Control': 'private, max-age=3600',
+      },
+    })
+  } catch {
+    return new NextResponse(null, { status: 404 })
   }
 }
 

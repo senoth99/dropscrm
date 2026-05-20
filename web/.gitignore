@@ -31,7 +31,8 @@ yarn-error.log*
 # env files
 .env*.local
 
-# uploads
+# uploads (файлы на диске, отдача через /api/items/.../photo)
+/data/uploads/
 /public/uploads/
 
 # prisma
