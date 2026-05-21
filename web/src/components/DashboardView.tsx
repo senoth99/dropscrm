@@ -213,6 +213,7 @@ export default function DashboardView({
       title={archived ? 'АРХИВ' : 'ДРОПЫ'}
       tabs={[
         { label: 'ДРОПЫ', href: '/', active: !archived },
+        { label: 'ПРОДУКТЫ', href: '/products', active: false },
         { label: 'АРХИВ', href: '/archive', active: archived },
       ]}
       actions={!archived && (

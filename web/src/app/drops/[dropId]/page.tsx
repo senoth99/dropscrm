@@ -1,10 +1,10 @@
 import { notFound } from 'next/navigation'
-import { getDropPageData } from '@/lib/data'
+import { getDropPageData, getUnlinkedProducts } from '@/lib/data'
 import DropView from '@/components/DropView'
 
 export default async function DropPage({ params }: { params: Promise<{ dropId: string }> }) {
   const { dropId } = await params
-  const data = await getDropPageData(dropId)
+  const [data, catalogProducts] = await Promise.all([getDropPageData(dropId), getUnlinkedProducts()])
   if (!data) notFound()
   return (
     <DropView
@@ -14,6 +14,7 @@ export default async function DropPage({ params }: { params: Promise<{ dropId: s
       collectionTasks={data.collectionTasks}
       dropIdeationTasks={data.dropIdeationTasks}
       ideationMoments={data.ideationMoments}
+      catalogProducts={catalogProducts}
     />
   )
 }

@@ -15,8 +15,9 @@ type Item = {
   id: string
   name: string
   stage: string
-  dropId: string
+  dropId: string | null
   photo: string | null
+  photos?: { id: string }[]
   samplePrinted: boolean
 }
 type Drop = { id: string; name: string }
@@ -127,17 +128,15 @@ export default function ItemView({
   const canAdvanceItem = currentTasks.length === 0 || currentTasks.every(t => t.completed)
 
   return (
-    <AppShell
-      title={item.name}
-      tabs={[
-        { label: 'ДРОПЫ', href: '/', active: false },
-        { label: drop.name.toUpperCase(), href: `/drops/${drop.id}`, active: false },
-        { label: item.name.toUpperCase(), href: path, active: true },
-      ]}
-    >
-      <Link href={`/drops/${drop.id}`} className="btn-ghost mb-4 inline-flex">
-        ← В ДРОП
-      </Link>
+    <AppShell title={item.name}>
+      <div className="mb-4 flex flex-wrap gap-2">
+        <Link href={`/drops/${drop.id}`} className="btn-ghost inline-flex">
+          ← В ДРОП
+        </Link>
+        <Link href={`/products/${item.id}`} className="btn-ghost inline-flex">
+          КАТАЛОГ ПРОДУКТА
+        </Link>
+      </div>
 
       <div className="card mb-5 p-5">
         <div className="mb-5 flex flex-wrap items-start justify-between gap-3 border-b border-[#3D5248] pb-5">

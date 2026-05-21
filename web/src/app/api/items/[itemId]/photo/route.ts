@@ -1,49 +1,32 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { mkdir, readFile, unlink, writeFile } from 'fs/promises'
-import path from 'path'
 import { prisma } from '@/lib/db'
-import { revalidatePath } from 'next/cache'
-
-/** Вне public/: при standalone next start не отдаёт файлы, залитые после build. */
-const UPLOAD_ROOT = path.join(process.cwd(), 'data', 'uploads', 'items')
-const ALLOWED = new Set(['jpg', 'jpeg', 'png', 'webp', 'gif'])
-
-const MIME: Record<string, string> = {
-  jpg: 'image/jpeg',
-  jpeg: 'image/jpeg',
-  png: 'image/png',
-  webp: 'image/webp',
-  gif: 'image/gif',
-}
-
-function mimeFor(filename: string) {
-  const ext = filename.split('.').pop()?.toLowerCase() || 'jpeg'
-  return MIME[ext] ?? 'application/octet-stream'
-}
-
-async function removePhotoFile(itemId: string, filename: string | null) {
-  if (!filename) return
-  try {
-    await unlink(path.join(UPLOAD_ROOT, itemId, filename))
-  } catch {
-    /* ignore */
-  }
-}
+import {
+  getFirstPhoto,
+  mimeFor,
+  photoServeUrl,
+  revalidateItemPaths,
+  removePhotoFile,
+  readPhotoFile,
+  saveItemPhotoUpload,
+} from '@/lib/itemPhotos'
 
 export async function GET(
   _request: NextRequest,
   { params }: { params: Promise<{ itemId: string }> },
 ) {
   const { itemId } = await params
-  const item = await prisma.item.findUnique({ where: { id: itemId } })
-  if (!item?.photo) return new NextResponse(null, { status: 404 })
+  const first = await getFirstPhoto(itemId)
+  if (!first) return new NextResponse(null, { status: 404 })
 
-  const filePath = path.join(UPLOAD_ROOT, itemId, item.photo)
+  if (first.id !== 'legacy') {
+    return NextResponse.redirect(new URL(photoServeUrl(itemId, first.id), _request.url), 302)
+  }
+
   try {
-    const buf = await readFile(filePath)
+    const buf = await readPhotoFile(itemId, first.filename)
     return new NextResponse(buf, {
       headers: {
-        'Content-Type': mimeFor(item.photo),
+        'Content-Type': mimeFor(first.filename),
         'Cache-Control': 'private, max-age=3600',
       },
     })
@@ -62,27 +45,21 @@ export async function POST(
 
   const form = await request.formData()
   const file = form.get('file')
-  if (!(file instanceof File) || file.size === 0) {
+  if (!(file instanceof File)) {
     return NextResponse.json({ error: 'no file' }, { status: 400 })
   }
-  if (file.size > 5 * 1024 * 1024) {
-    return NextResponse.json({ error: 'too large' }, { status: 400 })
+
+  const result = await saveItemPhotoUpload(itemId, file)
+  if ('error' in result) {
+    return NextResponse.json({ error: result.error }, { status: result.status })
   }
 
-  const ext = file.name.split('.').pop()?.toLowerCase() || 'jpg'
-  if (!ALLOWED.has(ext)) return NextResponse.json({ error: 'bad type' }, { status: 400 })
+  await prisma.item.update({
+    where: { id: itemId },
+    data: { photo: result.record.filename },
+  })
 
-  const filename = `photo.${ext}`
-  const dir = path.join(UPLOAD_ROOT, itemId)
-  await mkdir(dir, { recursive: true })
-  await removePhotoFile(itemId, item.photo)
-
-  const buf = Buffer.from(await file.arrayBuffer())
-  await writeFile(path.join(dir, filename), buf)
-
-  await prisma.item.update({ where: { id: itemId }, data: { photo: filename } })
-  revalidatePath(`/drops/${item.dropId}`)
-  revalidatePath(`/drops/${item.dropId}/items/${itemId}`)
+  revalidateItemPaths(item.dropId, itemId)
 
   return NextResponse.json({ ok: true })
 }
@@ -95,10 +72,28 @@ export async function DELETE(
   const item = await prisma.item.findUnique({ where: { id: itemId } })
   if (!item) return NextResponse.json({ error: 'not found' }, { status: 404 })
 
-  await removePhotoFile(itemId, item.photo)
-  await prisma.item.update({ where: { id: itemId }, data: { photo: null } })
-  revalidatePath(`/drops/${item.dropId}`)
-  revalidatePath(`/drops/${item.dropId}/items/${itemId}`)
+  const first = await prisma.itemPhoto.findFirst({
+    where: { itemId },
+    orderBy: { createdAt: 'asc' },
+  })
+
+  if (first) {
+    await removePhotoFile(itemId, first.filename)
+    await prisma.itemPhoto.delete({ where: { id: first.id } })
+    const remaining = await prisma.itemPhoto.findFirst({
+      where: { itemId },
+      orderBy: { createdAt: 'asc' },
+    })
+    await prisma.item.update({
+      where: { id: itemId },
+      data: { photo: remaining?.filename ?? null },
+    })
+  } else if (item.photo) {
+    await removePhotoFile(itemId, item.photo)
+    await prisma.item.update({ where: { id: itemId }, data: { photo: null } })
+  }
+
+  revalidateItemPaths(item.dropId, itemId)
 
   return NextResponse.json({ ok: true })
 }

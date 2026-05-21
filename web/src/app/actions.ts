@@ -3,9 +3,18 @@
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { prisma } from '@/lib/db'
+import { deleteAllItemPhotos } from '@/lib/itemPhotos'
 import { initDropTasks, initItemTasks } from '@/lib/tasks'
 import { NEXT_STAGE } from '@/lib/constants'
 import { setAuthCookie, clearAuthCookie, checkPassword } from '@/lib/auth'
+
+function revalidateItem(dropId: string | null | undefined, itemId: string) {
+  revalidatePath('/products')
+  if (dropId) {
+    revalidatePath(`/drops/${dropId}`)
+    revalidatePath(`/drops/${dropId}/items/${itemId}`)
+  }
+}
 
 export async function loginAction(password: string) {
   if (!checkPassword(password)) return { error: 'Неверный пароль' }
@@ -33,43 +42,111 @@ export async function createDropAction(name: string, type: string, dropDate?: st
 }
 
 export async function deleteDropAction(dropId: string) {
-  const items = await prisma.item.findMany({ where: { dropId }, select: { id: true } })
-  const itemIds = items.map(i => i.id)
   await prisma.task.deleteMany({
-    where: {
-      OR: [
-        { scope: 'drop', scopeId: dropId },
-        { scope: 'item', scopeId: { in: itemIds } },
-      ],
-    },
+    where: { scope: 'drop', scopeId: dropId },
   })
   await prisma.moment.deleteMany({
-    where: {
-      OR: [
-        { scope: 'drop', scopeId: dropId },
-        { scope: 'item', scopeId: { in: itemIds } },
-      ],
-    },
+    where: { scope: 'drop', scopeId: dropId },
+  })
+  await prisma.item.updateMany({
+    where: { dropId },
+    data: { dropId: null },
   })
   await prisma.drop.delete({ where: { id: dropId } })
   revalidatePath('/')
   revalidatePath('/archive')
+  revalidatePath('/products')
   redirect('/')
 }
 
 export async function createItemAction(dropId: string, name: string) {
+  const drop = await prisma.drop.findUniqueOrThrow({ where: { id: dropId } })
+  const stage = drop.status === 'dropped' ? 'finalization' : drop.status
   const item = await prisma.item.create({
-    data: { dropId, name: name.trim(), stage: 'ideation' },
+    data: { dropId, name: name.trim(), stage },
   })
-  await initItemTasks(item.id, 'ideation')
+  await initItemTasks(item.id, stage)
   revalidatePath(`/drops/${dropId}`)
+  revalidatePath('/products')
 }
 
 export async function deleteItemAction(dropId: string, itemId: string) {
+  return unlinkProductFromDropAction(itemId).then(() => {
+    revalidatePath(`/drops/${dropId}`)
+  })
+}
+
+export async function attachProductToDropAction(dropId: string, itemId: string) {
+  return attachExistingProductAction(dropId, itemId)
+}
+
+export async function createProductAction(name: string, notes?: string | null) {
+  const item = await prisma.item.create({
+    data: {
+      name: name.trim(),
+      notes: (notes ?? '').trim(),
+      stage: 'ideation',
+    },
+  })
+  revalidatePath('/products')
+  return { id: item.id }
+}
+
+export async function linkProductToDropAction(itemId: string, dropId: string) {
+  const [item, drop] = await Promise.all([
+    prisma.item.findUniqueOrThrow({ where: { id: itemId } }),
+    prisma.drop.findUniqueOrThrow({ where: { id: dropId } }),
+  ])
+  if (item.dropId) return { error: 'Позиция уже в дропе' }
+
+  const stage = drop.status === 'dropped' ? 'finalization' : drop.status
+  await prisma.item.update({ where: { id: itemId }, data: { dropId, stage } })
+
+  const taskCount = await prisma.task.count({
+    where: { scope: 'item', scopeId: itemId },
+  })
+  if (taskCount === 0) await initItemTasks(itemId, stage)
+
+  revalidatePath('/products')
+  revalidatePath(`/drops/${dropId}`)
+  return { ok: true }
+}
+
+export async function unlinkProductFromDropAction(itemId: string) {
+  const item = await prisma.item.findUniqueOrThrow({ where: { id: itemId } })
+  const prevDropId = item.dropId
+  await prisma.item.update({ where: { id: itemId }, data: { dropId: null } })
+  revalidatePath('/products')
+  if (prevDropId) revalidatePath(`/drops/${prevDropId}`)
+  return { ok: true }
+}
+
+export async function deleteProductAction(itemId: string) {
+  const item = await prisma.item.findUniqueOrThrow({ where: { id: itemId } })
+  const dropId = item.dropId
+
   await prisma.task.deleteMany({ where: { scope: 'item', scopeId: itemId } })
   await prisma.moment.deleteMany({ where: { scope: 'item', scopeId: itemId } })
+  await deleteAllItemPhotos(itemId)
   await prisma.item.delete({ where: { id: itemId } })
-  revalidatePath(`/drops/${dropId}`)
+
+  revalidatePath('/products')
+  if (dropId) revalidatePath(`/drops/${dropId}`)
+}
+
+export async function updateProductNotesAction(itemId: string, notes: string) {
+  await prisma.item.update({
+    where: { id: itemId },
+    data: { notes: notes.trim() },
+  })
+  revalidatePath('/products')
+  revalidatePath(`/products/${itemId}`)
+}
+
+export async function attachExistingProductAction(dropId: string, itemId: string) {
+  const item = await prisma.item.findUniqueOrThrow({ where: { id: itemId } })
+  if (item.dropId) return { error: 'Позиция уже в дропе' }
+  return linkProductToDropAction(itemId, dropId)
 }
 
 export async function updateDropDateAction(dropId: string, dropDate: string | null) {
@@ -203,14 +280,20 @@ export async function updateDropInfoAction(dropId: string, name: string, type: s
   revalidatePath('/archive')
 }
 
-export async function updateItemNameAction(itemId: string, dropId: string, name: string) {
+export async function updateItemNameAction(
+  itemId: string,
+  dropId: string | null,
+  name: string,
+) {
   await prisma.item.update({ where: { id: itemId }, data: { name: name.trim() } })
-  revalidatePath(`/drops/${dropId}/items/${itemId}`)
-  revalidatePath(`/drops/${dropId}`)
+  revalidateItem(dropId, itemId)
 }
 
-export async function toggleItemSampleAction(itemId: string, dropId: string, samplePrinted: boolean) {
+export async function toggleItemSampleAction(
+  itemId: string,
+  dropId: string | null,
+  samplePrinted: boolean,
+) {
   await prisma.item.update({ where: { id: itemId }, data: { samplePrinted } })
-  revalidatePath(`/drops/${dropId}/items/${itemId}`)
-  revalidatePath(`/drops/${dropId}`)
+  revalidateItem(dropId, itemId)
 }

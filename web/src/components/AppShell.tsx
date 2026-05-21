@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { logoutAction } from '@/app/actions'
+import { mainNavTabs } from '@/lib/nav'
 
 export default function AppShell({
   title,
@@ -17,10 +18,12 @@ export default function AppShell({
 }) {
   const pathname = usePathname()
   const router = useRouter()
-  const isHome = pathname === '/'
   const dropMatch = pathname.match(/^\/drops\/([^/]+)/)
   const dropId = dropMatch?.[1]
   const isItem = pathname.includes('/items/')
+  const isProductDetail = /^\/products\/[^/]+$/.test(pathname)
+
+  const navTabs = tabs ?? mainNavTabs(pathname)
 
   const tabClass = (active: boolean) =>
     `app-shell-tab${active ? ' app-shell-tab--active' : ''}`
@@ -30,15 +33,18 @@ export default function AppShell({
       <header className="shrink-0 border-b border-[#3D5248]">
         <div className="app-shell-header-grid">
           <nav className="app-shell-nav justify-self-start">
-            {tabs?.length ? tabs.map(t => (
-              <Link key={t.href} href={t.href} className={tabClass(t.active)}>{t.label}</Link>
-            )) : (
-              <>
-                <Link href="/" className={tabClass(isHome && !dropId)}>ДРОПЫ</Link>
-                {dropId && !isItem && <Link href={`/drops/${dropId}`} className={tabClass(true)}>ДРОП</Link>}
-                {isItem && <span className={tabClass(true)}>ПОЗИЦИЯ</span>}
-              </>
+            {navTabs.map(t => (
+              <Link key={t.href} href={t.href} className={tabClass(t.active)}>
+                {t.label}
+              </Link>
+            ))}
+            {dropId && !isItem && (
+              <Link href={`/drops/${dropId}`} className={tabClass(false)}>
+                ДРОП
+              </Link>
             )}
+            {isItem && <span className={tabClass(false)}>ПОЗИЦИЯ</span>}
+            {isProductDetail && <span className={tabClass(false)}>ПРОДУКТ</span>}
           </nav>
           <button type="button" onClick={() => router.push('/')} className="app-shell-icon-btn justify-self-center">
             {/* eslint-disable-next-line @next/next/no-img-element */}

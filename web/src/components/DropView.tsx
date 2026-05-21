@@ -24,6 +24,7 @@ import {
 import { STAGE_ACTIVE_COLOR, STAGE_DONE_COLOR, STAGE_UPCOMING_COLOR, btnOutlineLockedClass } from '@/lib/theme'
 import {
   createItemAction,
+  attachExistingProductAction,
   deleteDropAction,
   deleteItemAction,
   updateDropDateAction,
@@ -34,7 +35,16 @@ import {
 } from '@/app/actions'
 
 type Drop = { id: string; name: string; type: string; dropDate: Date | null; status: string }
-type Item = { id: string; name: string; stage: string; dropId: string; photo: string | null; samplePrinted: boolean }
+type CatalogProduct = { id: string; name: string; photos: { id: string }[] }
+type Item = {
+  id: string
+  name: string
+  stage: string
+  dropId: string | null
+  photo: string | null
+  photos?: { id: string }[]
+  samplePrinted: boolean
+}
 type Task = { id: string; title: string; completed: boolean }
 type Moment = { key: string; value: string }
 
@@ -74,10 +84,12 @@ function TaskCheckbox({
 
 function ItemCard({
   item,
+  dropId,
   tasks,
   onDelete,
 }: {
   item: Item
+  dropId: string
   tasks: Task[]
   onDelete: () => void
 }) {
@@ -88,7 +100,7 @@ function ItemCard({
 
   return (
     <Link
-      href={`/drops/${item.dropId}/items/${item.id}`}
+      href={`/drops/${dropId}/items/${item.id}`}
       className="card flex cursor-pointer flex-wrap items-start gap-4 p-4"
     >
       <ItemPhotoThumb item={item} size={48} />
@@ -143,6 +155,7 @@ export default function DropView({
   collectionTasks,
   dropIdeationTasks,
   ideationMoments,
+  catalogProducts = [],
 }: {
   drop: Drop
   items: Item[]
@@ -150,11 +163,14 @@ export default function DropView({
   collectionTasks: Task[]
   dropIdeationTasks: Task[]
   ideationMoments: Moment[]
+  catalogProducts?: CatalogProduct[]
 }) {
   const router = useRouter()
   const path = `/drops/${drop.id}`
   const [pending, startTransition] = useTransition()
   const [addModal, setAddModal] = useState(false)
+  const [addMode, setAddMode] = useState<'new' | 'catalog'>('new')
+  const [catalogPickId, setCatalogPickId] = useState('')
   const [dateModal, setDateModal] = useState(false)
   const [editModal, setEditModal] = useState(false)
   const [deleteItemId, setDeleteItemId] = useState<string | null>(null)
@@ -184,10 +200,6 @@ export default function DropView({
   return (
     <AppShell
       title={drop.name}
-      tabs={[
-        { label: 'ДРОПЫ', href: '/', active: false },
-        { label: drop.name.toUpperCase(), href: path, active: true },
-      ]}
       actions={
         <>
           <button type="button" className="btn-ghost" onClick={() => { setEditName(drop.name); setEditType(drop.type); setEditModal(true) }}>
@@ -294,6 +306,7 @@ export default function DropView({
               {items.map(item => (
                 <ItemCard
                   key={item.id}
+                  dropId={drop.id}
                   item={item}
                   tasks={itemTasks[item.id] ?? []}
                   onDelete={() => setDeleteItemId(item.id)}
@@ -334,30 +347,77 @@ export default function DropView({
         </div>
       </div>
 
-      <Modal open={addModal} onClose={() => setAddModal(false)} title="НОВАЯ ПОЗИЦИЯ">
-        <form
-          onSubmit={async e => {
-            e.preventDefault()
-            await createItemAction(drop.id, itemName)
-            setAddModal(false)
-            setItemName('')
-            router.refresh()
-          }}
-          className="flex flex-col gap-3.5"
-        >
-          <div>
-            <label className="label-caps mb-1.5 block">Название позиции</label>
-            <input
-              placeholder="Например: OVERSIZED HOODIE BLACK"
-              value={itemName}
-              onChange={e => setItemName(e.target.value)}
-              autoFocus
-            />
-          </div>
-          <button type="submit" className="btn-outline w-full" disabled={!itemName.trim()}>
-            ДОБАВИТЬ
+      <Modal open={addModal} onClose={() => { setAddModal(false); setAddMode('new'); setCatalogPickId('') }} title="ДОБАВИТЬ ПОЗИЦИЮ">
+        <div className="mb-4 flex gap-2">
+          <button
+            type="button"
+            className={`btn-ghost flex-1 ${addMode === 'new' ? 'border-[#14C97A] text-[#14C97A]' : ''}`}
+            onClick={() => setAddMode('new')}
+          >
+            НОВАЯ
           </button>
-        </form>
+          <button
+            type="button"
+            className={`btn-ghost flex-1 ${addMode === 'catalog' ? 'border-[#14C97A] text-[#14C97A]' : ''}`}
+            onClick={() => setAddMode('catalog')}
+          >
+            ИЗ КАТАЛОГА
+          </button>
+        </div>
+        {addMode === 'new' ? (
+          <form
+            onSubmit={async e => {
+              e.preventDefault()
+              await createItemAction(drop.id, itemName)
+              setAddModal(false)
+              setItemName('')
+              router.refresh()
+            }}
+            className="flex flex-col gap-3.5"
+          >
+            <div>
+              <label className="label-caps mb-1.5 block">Название позиции</label>
+              <input
+                placeholder="Например: OVERSIZED HOODIE BLACK"
+                value={itemName}
+                onChange={e => setItemName(e.target.value)}
+                autoFocus
+              />
+            </div>
+            <button type="submit" className="btn-outline w-full" disabled={!itemName.trim()}>
+              ДОБАВИТЬ
+            </button>
+          </form>
+        ) : catalogProducts.length === 0 ? (
+          <p className="text-sm text-[#C8C8C8]">Нет свободных продуктов. Создайте в разделе «Продукты».</p>
+        ) : (
+          <form
+            onSubmit={async e => {
+              e.preventDefault()
+              const res = await attachExistingProductAction(drop.id, catalogPickId)
+              if (res?.error) alert(res.error)
+              setAddModal(false)
+              setCatalogPickId('')
+              router.refresh()
+            }}
+            className="flex flex-col gap-3.5"
+          >
+            <div>
+              <label className="label-caps mb-1.5 block">Продукт</label>
+              <select value={catalogPickId} onChange={e => setCatalogPickId(e.target.value)}>
+                <option value="">Выберите продукт</option>
+                {catalogProducts.map(p => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <button type="submit" className="btn-outline w-full" disabled={!catalogPickId}>
+              ПРИВЯЗАТЬ
+            </button>
+          </form>
+        )}
       </Modal>
 
       <Modal open={dateModal} onClose={() => setDateModal(false)} title="ДАТА ДРОПА">
@@ -425,8 +485,10 @@ export default function DropView({
         </form>
       </Modal>
 
-      <Modal open={deleteItemId !== null} onClose={() => setDeleteItemId(null)} title="УДАЛИТЬ ПОЗИЦИЮ?">
-        <p className="mb-4 text-sm text-[#C8C8C8]">Это действие нельзя отменить.</p>
+      <Modal open={deleteItemId !== null} onClose={() => setDeleteItemId(null)} title="УБРАТЬ ИЗ ДРОПА?">
+        <p className="mb-4 text-sm text-[#C8C8C8]">
+          Позиция отвяжется от дропа. Продукт останется в каталоге с задачами и заметками.
+        </p>
         <div className="flex gap-3">
           <button
             type="button"
@@ -437,7 +499,7 @@ export default function DropView({
               router.refresh()
             }}
           >
-            УДАЛИТЬ
+            УБРАТЬ
           </button>
           <button type="button" className="btn-ghost flex-1" onClick={() => setDeleteItemId(null)}>ОТМЕНА</button>
         </div>

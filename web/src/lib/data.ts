@@ -33,7 +33,13 @@ export async function getDropsWithStats() {
 export async function getDropPageData(dropId: string) {
   const drop = await prisma.drop.findUnique({ where: { id: dropId } })
   if (!drop) return null
-  const items = await prisma.item.findMany({ where: { dropId }, orderBy: { createdAt: 'asc' } })
+  const items = await prisma.item.findMany({
+    where: { dropId },
+    orderBy: { createdAt: 'asc' },
+    include: {
+      photos: { orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }], take: 1, select: { id: true } },
+    },
+  })
   const itemTasks: Record<string, { id: string; title: string; completed: boolean }[]> = {}
   const taskStage = drop.status === 'dropped' ? 'finalization' : drop.status
   for (const item of items) {
@@ -65,7 +71,10 @@ export async function getDropPageData(dropId: string) {
 }
 
 export async function getItemPageData(dropId: string, itemId: string) {
-  const item = await prisma.item.findUnique({ where: { id: itemId } })
+  const item = await prisma.item.findUnique({
+    where: { id: itemId },
+    include: { photos: { orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }] } },
+  })
   if (!item || item.dropId !== dropId) return null
   const drop = await prisma.drop.findUnique({ where: { id: dropId } })
   if (!drop) return null
@@ -80,4 +89,79 @@ export async function getItemPageData(dropId: string, itemId: string) {
   }
 
   return { drop, item, tasksByStage }
+}
+
+export type ProductListRow = {
+  id: string
+  name: string
+  notes: string
+  stage: string
+  dropId: string | null
+  dropName: string | null
+  samplePrinted: boolean
+  createdAt: Date
+  thumbPhotoId: string | null
+  tasksDone: number
+  tasksTotal: number
+}
+
+export async function getProductsListData(): Promise<ProductListRow[]> {
+  const items = await prisma.item.findMany({
+    orderBy: { createdAt: 'desc' },
+    include: {
+      drop: { select: { name: true } },
+      photos: { orderBy: { createdAt: 'asc' }, take: 1, select: { id: true } },
+    },
+  })
+
+  const rows: ProductListRow[] = []
+  for (const item of items) {
+    const tasks = await prisma.task.findMany({
+      where: { scope: 'item', scopeId: item.id },
+      select: { completed: true },
+    })
+    rows.push({
+      id: item.id,
+      name: item.name,
+      notes: item.notes ?? '',
+      stage: item.stage,
+      dropId: item.dropId,
+      dropName: item.drop?.name ?? null,
+      samplePrinted: item.samplePrinted,
+      createdAt: item.createdAt,
+      thumbPhotoId: item.photos[0]?.id ?? null,
+      tasksDone: tasks.filter(t => t.completed).length,
+      tasksTotal: tasks.length,
+    })
+  }
+  return rows
+}
+
+export async function getProductCatalogData(itemId: string) {
+  const item = await prisma.item.findUnique({
+    where: { id: itemId },
+    include: {
+      drop: { select: { id: true, name: true, status: true } },
+      photos: { orderBy: { createdAt: 'asc' } },
+    },
+  })
+  if (!item) return null
+
+  const drops = await prisma.drop.findMany({
+    where: { status: { not: 'dropped' } },
+    orderBy: { createdAt: 'desc' },
+    select: { id: true, name: true, status: true },
+  })
+
+  return { item, drops }
+}
+
+export async function getUnlinkedProducts() {
+  return prisma.item.findMany({
+    where: { dropId: null },
+    orderBy: { name: 'asc' },
+    include: {
+      photos: { orderBy: { createdAt: 'asc' }, take: 1 },
+    },
+  })
 }

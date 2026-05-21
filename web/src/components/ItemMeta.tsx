@@ -1,16 +1,18 @@
 'use client'
 
 import { useRef, useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { getItemPhotoUrl } from '@/lib/items'
+import { getItemPhotoDownloadUrl, getItemPhotoUrl } from '@/lib/items'
 import { toggleItemSampleAction } from '@/app/actions'
 import { colors } from '@/lib/theme'
 
 type ItemRow = {
   id: string
-  dropId: string
+  dropId?: string | null
   photo?: string | null
-  samplePrinted: boolean
+  photos?: { id: string }[]
+  samplePrinted?: boolean
 }
 
 function thumbStyle(size: number, clickable: boolean) {
@@ -84,32 +86,32 @@ export default function ItemMeta({
   const [togglingSample, setTogglingSample] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  async function uploadFile(file: File | null) {
+  async function uploadFiles(files: FileList | null) {
+    if (!files?.length) return
     setUploading(true)
     setError(null)
     try {
-      if (!file) {
-        const res = await fetch(`/api/items/${item.id}/photo`, { method: 'DELETE' })
-        if (!res.ok) throw new Error('delete')
-      } else {
+      for (const file of Array.from(files)) {
         const fd = new FormData()
         fd.append('file', file)
-        const res = await fetch(`/api/items/${item.id}/photo`, { method: 'POST', body: fd })
+        const res = await fetch(`/api/items/${item.id}/photos`, { method: 'POST', body: fd })
         if (!res.ok) throw new Error('upload')
       }
       router.refresh()
     } catch {
-      setError(file ? 'Не удалось загрузить фото.' : 'Не удалось удалить фото.')
+      setError('Не удалось загрузить фото.')
     } finally {
       setUploading(false)
     }
   }
 
+  const photoList = item.photos ?? []
+
   async function handleToggleSample() {
     setTogglingSample(true)
     setError(null)
     try {
-      await toggleItemSampleAction(item.id, item.dropId, !item.samplePrinted)
+      await toggleItemSampleAction(item.id, item.dropId ?? null, !item.samplePrinted)
       router.refresh()
     } catch {
       setError('Не удалось сохранить статус семпла.')
@@ -134,11 +136,11 @@ export default function ItemMeta({
         ref={fileRef}
         type="file"
         accept="image/jpeg,image/png,image/webp,image/gif"
+        multiple
         className="hidden"
         onChange={e => {
-          const f = e.target.files?.[0]
+          uploadFiles(e.target.files)
           e.target.value = ''
-          if (f) uploadFile(f)
         }}
       />
 
@@ -156,12 +158,23 @@ export default function ItemMeta({
             <div className="item-meta-embedded__controls">
               <div className="item-meta-embedded__photo-actions">
                 <button type="button" className="btn-ghost text-[10px]" disabled={uploading} onClick={() => fileRef.current?.click()}>
-                  {uploading ? 'ЗАГРУЗКА...' : item.photo ? 'ЗАМЕНИТЬ' : 'ДОБАВИТЬ ФОТО'}
+                  {uploading ? 'ЗАГРУЗКА...' : '+ ДОБАВИТЬ ФОТО'}
                 </button>
-                {item.photo && (
-                  <button type="button" className="btn-ghost text-[10px] text-[#C8C8C8]" disabled={uploading} onClick={() => uploadFile(null)}>
-                    УБРАТЬ
-                  </button>
+                <Link href={`/products/${item.id}`} className="btn-ghost text-[10px] text-center">
+                  В КАТАЛОГЕ
+                </Link>
+                {photoList.length > 0 && (
+                  <div className="mt-2 flex flex-wrap gap-1">
+                    {photoList.map(p => (
+                      <a
+                        key={p.id}
+                        href={getItemPhotoDownloadUrl(item.id, p.id)}
+                        className="text-[10px] text-[#14C97A] underline"
+                      >
+                        ↓
+                      </a>
+                    ))}
+                  </div>
                 )}
               </div>
               <div>
@@ -188,13 +201,11 @@ export default function ItemMeta({
               <ItemPhotoThumb item={item} size={photoSize} onClick={() => !uploading && fileRef.current?.click()} />
               <div className="mt-2 flex flex-col gap-1.5">
                 <button type="button" className="btn-ghost w-full text-[10px]" disabled={uploading} onClick={() => fileRef.current?.click()}>
-                  {uploading ? 'ЗАГРУЗКА...' : item.photo ? 'ЗАМЕНИТЬ' : 'ДОБАВИТЬ ФОТО'}
+                  {uploading ? 'ЗАГРУЗКА...' : '+ ДОБАВИТЬ ФОТО'}
                 </button>
-                {item.photo && (
-                  <button type="button" className="btn-ghost w-full text-[10px] text-[#C8C8C8]" disabled={uploading} onClick={() => uploadFile(null)}>
-                    УБРАТЬ
-                  </button>
-                )}
+                <Link href={`/products/${item.id}`} className="btn-ghost w-full text-center text-[10px]">
+                  ВСЕ ФОТО В КАТАЛОГЕ
+                </Link>
               </div>
             </div>
             <div>
