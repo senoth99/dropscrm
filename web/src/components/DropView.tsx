@@ -8,6 +8,7 @@ import Badge from './Badge'
 import Modal from './Modal'
 import { ItemPhotoThumb } from './ItemMeta'
 import DropIdeationMoments from './DropIdeationMoments'
+import DropMockupEditor from './DropMockup'
 import {
   STAGES,
   IDEATION_SUBSTAGES,
@@ -34,7 +35,7 @@ import {
   updateDropInfoAction,
 } from '@/app/actions'
 
-type Drop = { id: string; name: string; type: string; dropDate: Date | null; status: string }
+type Drop = { id: string; name: string; type: string; dropDate: Date | null; status: string; photo: string | null }
 type CatalogProduct = { id: string; name: string; photos: { id: string }[] }
 type Item = {
   id: string
@@ -245,6 +246,10 @@ export default function DropView({
         </>
       }
     >
+      <div className="mb-5">
+        <DropMockupEditor dropId={drop.id} photo={drop.photo} />
+      </div>
+
       <div className="card mb-5 p-6">
         <p className="label-caps mb-1">{DROP_TYPES[drop.type]}</p>
         <div className="mt-2 flex flex-wrap items-center gap-2.5">

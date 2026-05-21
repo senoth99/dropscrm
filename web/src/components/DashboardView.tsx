@@ -10,6 +10,7 @@ import { STAGES, STATUS_CONFIG, DROP_TYPES } from '@/lib/constants'
 import { getDropStageBarState, formatCountdown } from '@/lib/stageUtils'
 import { STAGE_ACTIVE_COLOR, STAGE_DONE_COLOR, STAGE_UPCOMING_COLOR, colors } from '@/lib/theme'
 import { createDropAction, deleteDropAction } from '@/app/actions'
+import { DropMockupThumb } from './DropMockup'
 
 type Drop = {
   id: string
@@ -17,6 +18,7 @@ type Drop = {
   type: string
   dropDate: Date | null
   status: string
+  photo: string | null
   createdAt: Date
 }
 
@@ -66,7 +68,7 @@ function DropsChart({ drops }: { drops: Drop[] }) {
   )
 }
 
-function DropCard({
+function DropRow({
   drop,
   itemCount,
   tasksDone,
@@ -84,81 +86,66 @@ function DropCard({
   const progress = tasksTotal > 0 ? Math.round((tasksDone / tasksTotal) * 100) : 0
 
   return (
-    <Link href={`/drops/${drop.id}`} className="card block cursor-pointer p-5">
-      <div className="mb-3 flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="label-caps mb-1">{DROP_TYPES[drop.type]}</p>
-          <h3 className="truncate text-[15px] font-semibold text-white">{drop.name}</h3>
-        </div>
-        <div className="flex items-center gap-2">
-          <Badge label={status.label} color={status.color} small />
-          <button
-            type="button"
-            className="icon-btn-hit border-0 bg-transparent text-xl leading-none text-white"
-            aria-label="Удалить дроп"
-            onClick={e => { e.preventDefault(); onDelete() }}
-          >
-            ×
-          </button>
-        </div>
-      </div>
-      <div className="mb-3.5 flex flex-wrap gap-4">
-        <div>
-          <p className="label-caps">Позиций</p>
-          <p className="text-sm font-medium text-white">{itemCount}</p>
-        </div>
-        <div>
-          <p className="label-caps">Задач</p>
-          <p className="text-sm font-medium text-white">{tasksDone}/{tasksTotal}</p>
-        </div>
-        {drop.dropDate && (
-          <div>
-            <p className="label-caps">Дата дропа</p>
-            <p className="text-sm font-medium text-white">
-              {new Date(drop.dropDate).toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' })}
-            </p>
+    <Link href={`/drops/${drop.id}`} className="drop-row card">
+      <DropMockupThumb dropId={drop.id} photo={drop.photo} size={88} />
+      <div className="drop-row__body min-w-0 flex-1">
+        <div className="drop-row__head">
+          <div className="min-w-0">
+            <p className="label-caps mb-0.5">{DROP_TYPES[drop.type]}</p>
+            <h3 className="truncate text-[16px] font-semibold text-white">{drop.name}</h3>
           </div>
-        )}
-        {countdown && (
-          <span
-            className="self-end px-2 py-0.5 text-[11px] font-semibold"
-            style={{ border: `1px solid ${countdown.color}40`, color: countdown.color }}
-          >
-            {countdown.label}
-          </span>
-        )}
-      </div>
-      <div className="mb-2.5 flex gap-1.5">
-        {STAGES.map((s, i) => {
-          const { done, active } = getDropStageBarState(drop.status, i)
-          return (
-            <div key={s.key} className="min-w-0 flex-1">
-              <div
-                className="h-[3px]"
-                style={{
-                  backgroundColor: active ? STAGE_ACTIVE_COLOR : done ? STAGE_DONE_COLOR : STAGE_UPCOMING_COLOR,
-                }}
-              />
-              <p
-                className={`stage-rail-label label-caps mt-1 ${active ? 'text-[#14C97A]' : 'text-white'}`}
+          <div className="flex shrink-0 items-center gap-2">
+            <Badge label={status.label} color={status.color} small />
+            {countdown && (
+              <span
+                className="px-2 py-0.5 text-[11px] font-semibold"
+                style={{ border: `1px solid ${countdown.color}40`, color: countdown.color }}
               >
-                {s.short}
-              </p>
-            </div>
-          )
-        })}
-      </div>
-      {tasksTotal > 0 && (
-        <div>
-          <div className="mb-1 flex justify-between">
-            <span className="label-caps">Прогресс</span>
-            <span className="label-caps text-[#14C97A]">{progress}%</span>
-          </div>
-          <div className="h-0.5 bg-[#3D5248]">
-            <div className="h-full bg-[#0E7A45]" style={{ width: `${progress}%` }} />
+                {countdown.label}
+              </span>
+            )}
+            <button
+              type="button"
+              className="icon-btn-hit border-0 bg-transparent text-xl leading-none text-white"
+              aria-label="Удалить дроп"
+              onClick={e => { e.preventDefault(); onDelete() }}
+            >
+              ×
+            </button>
           </div>
         </div>
-      )}
+        <div className="drop-row__meta">
+          <span><span className="label-caps">Позиций </span><span className="text-white">{itemCount}</span></span>
+          <span><span className="label-caps">Задач </span><span className="text-white">{tasksDone}/{tasksTotal}</span></span>
+          {drop.dropDate && (
+            <span>
+              <span className="label-caps">Дата </span>
+              <span className="text-white">
+                {new Date(drop.dropDate).toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' })}
+              </span>
+            </span>
+          )}
+          {tasksTotal > 0 && <span className="label-caps text-[#14C97A]">{progress}%</span>}
+        </div>
+        <div className="drop-row__stages">
+          {STAGES.map((s, i) => {
+            const { done, active } = getDropStageBarState(drop.status, i)
+            return (
+              <div key={s.key} className="drop-row__stage">
+                <div
+                  className="h-[3px]"
+                  style={{
+                    backgroundColor: active ? STAGE_ACTIVE_COLOR : done ? STAGE_DONE_COLOR : STAGE_UPCOMING_COLOR,
+                  }}
+                />
+                <p className={`stage-rail-label label-caps mt-1 ${active ? 'text-[#14C97A]' : 'text-white'}`}>
+                  {s.short}
+                </p>
+              </div>
+            )
+          })}
+        </div>
+      </div>
     </Link>
   )
 }
@@ -240,11 +227,11 @@ export default function DashboardView({
           {archived ? 'Архив пуст.' : 'Нет активных дропов. Создай первый.'}
         </p>
       ) : (
-        <div className="dashboard-drops-grid">
+        <div className="dashboard-drops-list">
           {sorted.map(drop => {
             const s = stats[drop.id] ?? { itemCount: 0, tasksDone: 0, tasksTotal: 0 }
             return (
-              <DropCard
+              <DropRow
                 key={drop.id}
                 drop={drop}
                 itemCount={s.itemCount}

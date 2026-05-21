@@ -153,7 +153,16 @@ export async function getProductCatalogData(itemId: string) {
     select: { id: true, name: true, status: true },
   })
 
-  return { item, drops }
+  const tasksByStage: Record<string, { id: string; title: string; completed: boolean }[]> = {}
+  for (const stage of ['ideation', 'development', 'finalization']) {
+    tasksByStage[stage] = await prisma.task.findMany({
+      where: { scope: 'item', scopeId: itemId, stage },
+      select: { id: true, title: true, completed: true },
+      orderBy: { createdAt: 'asc' },
+    })
+  }
+
+  return { item, drops, tasksByStage }
 }
 
 export async function getUnlinkedProducts() {

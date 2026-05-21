@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import { getItemPhotoDownloadUrl, getItemPhotoUrl } from '@/lib/items'
 import { toggleItemSampleAction } from '@/app/actions'
 import { colors } from '@/lib/theme'
+import PhotoDropZone from './PhotoDropZone'
 
 type ItemRow = {
   id: string
@@ -157,9 +158,12 @@ export default function ItemMeta({
             </div>
             <div className="item-meta-embedded__controls">
               <div className="item-meta-embedded__photo-actions">
-                <button type="button" className="btn-ghost text-[10px]" disabled={uploading} onClick={() => fileRef.current?.click()}>
-                  {uploading ? 'ЗАГРУЗКА...' : '+ ДОБАВИТЬ ФОТО'}
-                </button>
+                <PhotoDropZone
+                  onFiles={uploadFiles}
+                  uploading={uploading}
+                  className="photo-drop-zone--inline mb-2 min-h-[48px]"
+                  emptyLabel="Ctrl+V или перетащи"
+                />
                 <Link href={`/products/${item.id}`} className="btn-ghost text-[10px] text-center">
                   В КАТАЛОГЕ
                 </Link>

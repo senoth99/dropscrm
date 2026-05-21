@@ -1,10 +1,12 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useState, useTransition } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import AppShell from './AppShell'
 import Modal from './Modal'
+import PhotoDropZone from './PhotoDropZone'
+import { STAGES } from '@/lib/constants'
 import {
   deleteProductAction,
   linkProductToDropAction,
@@ -12,14 +14,17 @@ import {
   updateProductNotesAction,
   updateItemNameAction,
   toggleItemSampleAction,
+  toggleTaskAction,
 } from '@/app/actions'
 import { getItemPhotoDownloadUrl } from '@/lib/items'
 
 type Photo = { id: string; filename: string; originalName: string | null }
+type Task = { id: string; title: string; completed: boolean }
 type Item = {
   id: string
   name: string
   notes: string
+  stage: string
   dropId: string | null
   samplePrinted: boolean
   photos: Photo[]
@@ -27,15 +32,41 @@ type Item = {
 }
 type DropOption = { id: string; name: string; status: string }
 
+function TaskRow({ task, onToggle }: { task: Task; onToggle: () => void }) {
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      onClick={onToggle}
+      onKeyDown={e => e.key === 'Enter' && onToggle()}
+      className={`task-row ${task.completed ? 'task-row--done' : 'task-row--open'}`}
+    >
+      <span
+        className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center border-2 ${
+          task.completed ? 'border-[#14C97A] bg-[#14C97A]' : 'border-[#535454] bg-transparent'
+        }`}
+      >
+        {task.completed && <span className="text-[10px] font-bold text-[#050505]">✓</span>}
+      </span>
+      <span className={`text-[13px] leading-snug ${task.completed ? 'text-[#C8C8C8] line-through' : 'text-white'}`}>
+        {task.title}
+      </span>
+    </div>
+  )
+}
+
 export default function ProductCatalogView({
   item,
   drops,
+  tasksByStage,
 }: {
   item: Item
   drops: DropOption[]
+  tasksByStage: Record<string, Task[]>
 }) {
   const router = useRouter()
-  const fileRef = useRef<HTMLInputElement>(null)
+  const path = `/products/${item.id}`
+  const [, startTransition] = useTransition()
   const [name, setName] = useState(item.name)
   const [notes, setNotes] = useState(item.notes)
   const [savingNotes, setSavingNotes] = useState(false)
@@ -44,8 +75,10 @@ export default function ProductCatalogView({
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  async function uploadPhotos(files: FileList | null) {
-    if (!files?.length) return
+  const totalTasks = Object.values(tasksByStage).flat()
+  const tasksDone = totalTasks.filter(t => t.completed).length
+
+  async function uploadPhotos(files: FileList) {
     setUploading(true)
     setError(null)
     try {
@@ -193,28 +226,59 @@ export default function ProductCatalogView({
 
       <div className="card mt-4 p-5">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <p className="label-caps text-[#14C97A]">Фото ({item.photos.length})</p>
-          <div className="flex gap-2">
-            <input
-              ref={fileRef}
-              type="file"
-              accept="image/jpeg,image/png,image/webp,image/gif"
-              multiple
-              className="hidden"
-              onChange={e => {
-                uploadPhotos(e.target.files)
-                e.target.value = ''
-              }}
-            />
-            <button type="button" className="btn-ghost" disabled={uploading} onClick={() => fileRef.current?.click()}>
-              {uploading ? 'ЗАГРУЗКА...' : '+ ДОБАВИТЬ ФОТО'}
-            </button>
-          </div>
+          <p className="label-caps text-[#14C97A]">
+            Задачи {totalTasks.length > 0 && `(${tasksDone}/${totalTasks.length})`}
+          </p>
+          <span className="label-caps text-[#C8C8C8]">Этап: {STAGES.find(s => s.key === item.stage)?.short ?? item.stage}</span>
         </div>
-
-        {item.photos.length === 0 ? (
-          <p className="text-sm text-[#C8C8C8]">Нет фото</p>
+        {totalTasks.length === 0 ? (
+          <p className="text-sm text-[#C8C8C8]">
+            Задач пока нет. Привяжи продукт к дропу или открой позицию в дропе.
+          </p>
         ) : (
+          <div className="flex flex-col gap-4">
+            {STAGES.map(stage => {
+              const tasks = tasksByStage[stage.key] ?? []
+              if (!tasks.length) return null
+              const done = tasks.filter(t => t.completed).length
+              const active = item.stage === stage.key
+              return (
+                <div key={stage.key} className="border border-[#3D5248] p-4">
+                  <div className="mb-3 flex items-center justify-between">
+                    <p className={`label-caps ${active ? 'text-[#14C97A]' : 'text-white'}`}>{stage.label}</p>
+                    <span className="label-caps text-[#C8C8C8]">{done}/{tasks.length}</span>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    {tasks.map(task => (
+                      <TaskRow
+                        key={task.id}
+                        task={task}
+                        onToggle={() =>
+                          startTransition(() =>
+                            toggleTaskAction(task.id, !task.completed, path),
+                          )
+                        }
+                      />
+                    ))}
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </div>
+
+      <div className="card mt-4 p-5">
+        <p className="label-caps mb-4 text-[#14C97A]">Фото ({item.photos.length})</p>
+
+        <PhotoDropZone
+          onFiles={uploadPhotos}
+          uploading={uploading}
+          className="mb-4"
+          emptyLabel="Перетащи скриншот, вставь Ctrl+V или выбери файл"
+        />
+
+        {item.photos.length > 0 && (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
             {item.photos.map(photo => {
               const url = getItemPhotoDownloadUrl(item.id, photo.id)

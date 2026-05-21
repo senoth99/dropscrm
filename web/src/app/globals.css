@@ -275,16 +275,89 @@ textarea {
   .dashboard-kpi-grid { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
 }
 
-.dashboard-drops-grid {
-  display: grid;
-  gap: 12px;
-  grid-template-columns: 1fr;
+.dashboard-drops-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
-@media (min-width: 400px) {
-  .dashboard-drops-grid {
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
-  }
+.drop-row {
+  display: flex;
+  align-items: stretch;
+  gap: 16px;
+  padding: 14px 16px;
+  cursor: pointer;
+  text-decoration: none;
+  color: inherit;
+}
+
+.drop-row__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.drop-row__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  margin-bottom: 10px;
+  font-size: 13px;
+}
+
+.drop-row__stages {
+  display: flex;
+  gap: 8px;
+}
+
+.drop-row__stage {
+  flex: 1;
+  min-width: 0;
+}
+
+.photo-drop-zone {
+  position: relative;
+  border: 1px dashed #3D5248;
+  background: #0a0f0c;
+  min-height: 100px;
+  outline: none;
+}
+
+.photo-drop-zone:focus-visible {
+  border-color: #14C97A;
+}
+
+.photo-drop-zone--active {
+  border-color: #14C97A;
+  background: #121a16;
+}
+
+.photo-drop-zone--inline {
+  min-height: auto;
+  border-style: none;
+  background: transparent;
+}
+
+.photo-drop-zone__empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+  text-align: center;
+}
+
+.photo-drop-zone__overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(5, 5, 5, 0.75);
+  border: 2px dashed #14C97A;
+  pointer-events: none;
 }
 
 .stage-rail-label {

@@ -13,6 +13,7 @@ model Drop {
   type      String
   dropDate  DateTime? @map("drop_date")
   status    String    @default("ideation")
+  photo     String?
   createdAt DateTime  @default(now()) @map("created_at")
   items     Item[]
 
